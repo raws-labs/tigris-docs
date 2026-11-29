@@ -1,6 +1,6 @@
 ---
 title: "What Is TiGrIS"
-description: "TiGrIS is an ahead-of-time compiler that plans ML inference to fit the memory of an embedded device, on its own runtime or in front of the runtime you ship."
+description: "TiGrIS is an ahead-of-time compiler that plans ML inference to fit the memory of an embedded device, in front of the runtime you ship or on its own runtime."
 sidebar:
   order: 101
 ---
@@ -27,7 +27,7 @@ pool such as PSRAM, and flash. Nothing is analyzed or replanned on the device, a
 model that cannot meet the budget is refused with the reason instead of compiled
 best-effort.
 
-<svg class="wt-flow" viewBox="0 0 480 460" role="img" aria-label="A model in ONNX, TFLite, PyTorch or ExecuTorch form goes into the TiGrIS compiler on the host, which plans it against fast, slow and flash budgets. The compiler writes either a .tgrs plan for the TiGrIS runtime or a banded TFLite or ExecuTorch file for the runtime you already ship. Both run on an embedded device with fixed RAM." style="display:block;width:100%;max-width:480px;margin:2rem auto">
+<svg class="wt-flow" viewBox="0 0 480 460" role="img" aria-label="A model in ONNX, TFLite, PyTorch or ExecuTorch form goes into the TiGrIS compiler on the host, which plans it against fast, slow and flash budgets. The compiler writes one of two files: a banded TFLite or ExecuTorch file for the runtime you already ship, or a .tgrs plan for the TiGrIS runtime. Both run on an embedded device with fixed RAM." style="display:block;width:100%;max-width:480px;margin:2rem auto">
   <style>
     .wt-flow .wt-box { fill: var(--sl-color-gray-6); stroke: var(--sl-color-gray-4); stroke-width: 1; }
     .wt-flow .wt-core { fill: var(--sl-color-accent-low); stroke: var(--sl-color-accent); stroke-width: 1.5; }
@@ -55,17 +55,17 @@ best-effort.
   <path class="wt-line" d="M120,192 V214" marker-end="url(#wt-arrow)" />
   <path class="wt-line" d="M360,192 V214" marker-end="url(#wt-arrow)" />
   <rect class="wt-box" x="10" y="218" width="220" height="44" rx="6" />
-  <text class="wt-t" x="120" y="245">plan .tgrs</text>
+  <text class="wt-t" x="120" y="245">banded .tflite / .pte</text>
   <rect class="wt-box" x="250" y="218" width="220" height="44" rx="6" />
-  <text class="wt-t" x="360" y="245">banded .tflite / .pte</text>
+  <text class="wt-t" x="360" y="245">plan .tgrs</text>
   <path class="wt-line" d="M120,262 V292" marker-end="url(#wt-arrow)" />
   <path class="wt-line" d="M360,262 V292" marker-end="url(#wt-arrow)" />
   <rect class="wt-box" x="10" y="296" width="220" height="64" rx="6" />
-  <text class="wt-t wt-b" x="120" y="322">TiGrIS runtime</text>
-  <text class="wt-s" x="120" y="344">portable C, arenas you own</text>
+  <text class="wt-t wt-b" x="120" y="322">TFLite Micro / ExecuTorch</text>
+  <text class="wt-s" x="120" y="344">the runtime you already ship</text>
   <rect class="wt-box" x="250" y="296" width="220" height="64" rx="6" />
-  <text class="wt-t wt-b" x="360" y="322">TFLite Micro / ExecuTorch</text>
-  <text class="wt-s" x="360" y="344">the runtime you already ship</text>
+  <text class="wt-t wt-b" x="360" y="322">TiGrIS runtime</text>
+  <text class="wt-s" x="360" y="344">portable C, arenas you own</text>
   <path class="wt-line" d="M120,360 V380 H360 V360 M240,380 V404" />
   <path class="wt-line" d="M240,392 V404" marker-end="url(#wt-arrow)" />
   <rect class="wt-box" x="120" y="408" width="240" height="44" rx="6" />
@@ -74,16 +74,20 @@ best-effort.
 
 The result runs one of two ways today:
 
-- **On the TiGrIS runtime.** The compiler writes a plan, a `.tgrs` file, and the
-  portable C runtime executes it in arenas you own, with no heap allocation during
-  inference. The kernel library is chosen when the C glue is generated: reference
-  C, CMSIS-NN or ESP-NN.
 - **As a step before the runtime you ship.** The compiler rewrites the model itself
   into row bands and writes the same format back: a TFLite file for TFLite Micro, or
-  an ExecuTorch program for Cortex-M. That runtime then runs it in less RAM with the
-  same outputs.
+  an ExecuTorch program for Cortex-M. That runtime and its kernel library then run it
+  in less RAM with the same outputs.
+- **On the TiGrIS runtime, for the smallest working set.** The compiler writes a
+  plan, a `.tgrs` file, and the portable C runtime executes it in arenas you own,
+  with no heap allocation during inference. It can spill to a slower pool such as
+  PSRAM. On a NUCLEO-H753ZI it ran three MobileNetV2 models in 25 to 47 percent less
+  on-chip SRAM, spill included, than TFLite Micro needed for their exported files. The
+  kernel library is chosen when the C glue is generated: reference C, CMSIS-NN or
+  ESP-NN.
 
-The compiler reads ONNX, TFLite and PyTorch `.pt2` files.
+The compiler reads ONNX, TFLite and PyTorch `.pt2` files, and export also reads ExecuTorch
+`.pte` programs.
 
 ## When it helps little
 
