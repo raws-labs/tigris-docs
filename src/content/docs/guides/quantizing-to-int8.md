@@ -24,8 +24,9 @@ To quantize in PyTorch before the export, see
 `DequantizeLinear` nodes around float operators. That is `QuantFormat.QDQ` in
 ONNX Runtime.
 
-**Static quantization.** Scales and zero points have to be in the file, because
-the plan is built ahead of time and the arena is sized from them.
+**Static quantization.** Scales and zero points have to be in the file. The
+compiler turns them into the requantization multiplier and shift that each int8
+kernel applies, and writes those into the plan ahead of time.
 
 **Explicit float sections.** Supported float32 operators after a
 `DequantizeLinear` can run inside an int8 plan, ending at a `QuantizeLinear`
@@ -138,17 +139,25 @@ onnx.save(version_converter.convert_version(model, 13), "model.opset13.onnx")
 ## Settings that do not work, and how they fail
 
 **`QuantFormat.QOperator`** writes integer operators such as `QLinearMatMul`
-instead of QDQ pairs. TiGrIS refuses them with the format named:
+instead of QDQ pairs. TiGrIS refuses the model as it loads it and names those
+operators:
 
 ```text
-cannot compile: 2 unsupported operators
-  matmul_quant (QLinearMatMul: ONNX QOperator format; TiGrIS ingests QDQ. Re-export with quant_format=QuantFormat.QDQ)
-  y_DequantizeLinear (DequantizeLinear)
+Error: ONNX QOperator format (QLinearMatMul); TiGrIS ingests QDQ. Re-export with quant_format=QuantFormat.QDQ
 ```
 
-**`quantize_dynamic`** computes activation scales at run time. Its
-`DynamicQuantizeLinear` and `MatMulInteger` operators receive the same
-QOperator-format refusal. Use static quantization with QDQ instead.
+**`quantize_dynamic`** computes activation scales at run time, so the file holds
+none to compute the requantization from, and it has no QDQ format to re-export
+with. Quantize the float model with `quantize_static` and a calibration set, as
+in [the recipe](#the-recipe). TiGrIS names the dynamic operators, such as
+`DynamicQuantizeLinear` with `MatMulInteger` or `ConvInteger`:
+
+```text
+Error: ONNX dynamic quantization (DynamicQuantizeLinear, MatMulInteger); TiGrIS ingests static QDQ. Quantize the float model with quantize_static, a calibration set and quant_format=QuantFormat.QDQ
+```
+
+`analyze` and `compile` stop at either refusal with status 1, before any memory
+report.
 
 **A float operator without a kernel** is still refused. For example, a
 `DequantizeLinear` followed by `InstanceNormalization` gives:
@@ -167,7 +176,8 @@ cannot compile: float32 activations in an int8 plan must follow a Dequantize, If
 
 The list names the float32 tensors no Dequantize, If or While reaches.
 Check those paths rather than requiring the whole model to be int8. `compile`
-ends each refusal with `Error: no plan written` and exits with status 1.
+ends each `cannot compile` report with `Error: no plan written` and exits with
+status 1.
 
 ## Check the result
 
