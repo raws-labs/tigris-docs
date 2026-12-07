@@ -29,8 +29,10 @@ compiler turns them into the requantization multiplier and shift that each int8
 kernel applies, and writes those into the plan ahead of time.
 
 **Explicit float sections.** Supported float32 operators after a
-`DequantizeLinear` can run inside an int8 plan, ending at a `QuantizeLinear`
-or a float model output. Their activations take four bytes per element.
+`DequantizeLinear` or a float32 model input can run inside an int8 plan,
+ending at a `QuantizeLinear` or a float model output. Their activations take
+four bytes per element. An `LSTM` or `GRU` the quantizer leaves out runs in
+such a section, on the float values its weights' `DequantizeLinear` gives.
 A binary operator with a uniform constant can stay int8 when followed by
 quantization.
 
@@ -167,17 +169,16 @@ cannot compile: 1 unsupported operator
   normalize (InstanceNormalization: InstanceNormalization has no kernel in the runtime)
 ```
 
-**Float activations outside a section** still fail dtype validation. A separate
-float input feeding a `Relu`, alongside an int8 path, gives:
+**An int8 operator reading a float32 input** fails dtype validation. A float
+input added to a dequantized int8 input, with the sum quantized, gives:
 
 ```text
-cannot compile: float32 activations in an int8 plan must follow a Dequantize, If or While: float_input, float_output
+cannot compile: float32 input float_input must not be read by an int8 operator
 ```
 
-The list names the float32 tensors no Dequantize, If or While reaches.
-Check those paths rather than requiring the whole model to be int8. `compile`
-ends each `cannot compile` report with `Error: no plan written` and exits with
-status 1.
+Quantize that input with a `QuantizeLinear` and `DequantizeLinear` pair.
+`compile` ends each `cannot compile` report with `Error: no plan written` and
+exits with status 1.
 
 ## Check the result
 

@@ -23,6 +23,9 @@ The exported ONNX carries int8 weights, per-channel for convolutions and
 per-tensor for fully connected layers, int32 biases and
 `QuantizeLinear`/`DequantizeLinear` pairs, which the compiler reads like any
 other QDQ model. No conversion tool and no graph rewrite sits in between.
+Neither the Cortex-M nor the XNNPACK quantizer annotates `nn.LSTM` or
+`nn.GRU`. The compiler runs them in float32 between the int8 operators and
+names them in the `operators run in float32` line of the summary.
 
 ## Install
 
