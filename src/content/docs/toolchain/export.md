@@ -458,12 +458,17 @@ folds, and writes the one with the lowest total. One run is banded per model.
 ### When nothing is smaller
 
 When no rewrite lowers the total, export writes an unchanged copy and exits
-with status 0, or 3 with `--require-gain`:
+with status 0, or 3 with `--require-gain`. The line says why:
 
 ```text
 kws_ref_model.tflite   13 operators
 no smaller arena found; kws_ref_model_export.tflite is an unchanged copy
 ```
+
+`no smaller arena found` means export tried row bands and none lowered the
+total. `no strided or pooling operator can run in row bands` and `no operator
+can run in row bands` mean there was nothing to try: banding saves memory only
+around a strided convolution or pooling operator on int8 tensors.
 
 ### Refused models
 
