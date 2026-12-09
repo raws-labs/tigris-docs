@@ -101,6 +101,9 @@ bands, with the program's own operators, and redoes the memory plan of the
 whole method. [Compiling a PyTorch Model](/guides/pytorch-models/#band-an-executorch-program)
 shows the lowering from a PyTorch model.
 
+When the executorch installed next to TiGrIS is of another series, `export` and
+`analyze` warn that the arena size they report is unverified for the program.
+
 ```bash
 tigris export mbv2.pte --json mbv2.json --header mbv2_pools.h
 ```
