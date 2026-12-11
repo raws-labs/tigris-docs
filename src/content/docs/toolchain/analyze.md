@@ -27,7 +27,7 @@ to 32 bytes, with the slow memory given or unbounded without one.
 | Flag | Type | Description |
 |------|------|-------------|
 | `MODEL` | path | ONNX or TFLite model, PyTorch program (`.pt2`, see [PyTorch programs](#pytorch-programs)) or ExecuTorch program (`.pte`, see [ExecuTorch programs](#executorch-programs)) |
-| `-m`, `--mem` | size, repeatable | Fast memory, then slow memory: `-m 32K -m 1M` or `-m 32K+1M`. Without `-m`, the model's own figures and the smallest budget are reported. |
+| `-m`, `--mem` | size, repeatable | Fast memory, then slow memory: `-m 32K -m 1M` or `-m 32K+1M`. Without `-m`, the figures are for the plan at the smallest budget, or at the largest budget tried when none fits. |
 | `-f`, `--flash` | size | Flash for the plan; adds a flash verdict |
 | `-v`, `--verbose` | flag | Adds the stages table, or every event of a trace |
 | `--json` | flag | The analysis as a versioned JSON document |
@@ -80,10 +80,12 @@ plan shows the order the caller hands over:
 |---|---|
 | `fits <budget> fast memory, N stages, K tiled` | A plan can be compiled. A stage counts as tiled when it runs in tiles or as part of a chain. |
 | `fits <budget> fast memory; slow memory X needed, Y given` | The fast memory is enough, the second `-m` is not. |
+| `fits <budget> fast memory; the plan is X, the flash budget is Y` | The plan does not fit the `-f` budget. |
 | `does not fit <budget> fast memory: N stages exceed it` | One line per stage follows, largest first, with the fast memory it still needs and why it cannot shrink. |
 | `cannot compile: N unsupported operators` | The operators and reasons follow; `--json` lists all of them. |
-| `cannot compile: REASON` | An output no operator computes, or an activation dtype the runtime does not run. |
-| `no budget given; memory figures only` | No `-m` was given. |
+| `cannot compile: REASON` | An output no operator computes, an activation dtype the runtime does not run, or why the plan writer or the runtime loader refuses the plan. |
+| `no budget given; figures for the plan at <budget> fast memory` | No `-m` was given; see `-m`. |
+| `no budget given; memory figures only` | No `-m` was given and no plan was made. |
 
 A stage that does not fit names its reason:
 
@@ -110,6 +112,7 @@ change in each case.
 | `slow memory` | What the tensors that cross stage boundaries need in the slow pool. |
 | `fast + slow` | `this plan` plus `slow memory`: the RAM a part needs when one SRAM holds both arenas. Shown when the plan uses slow memory, and flagged when it is not below `unscheduled`, since on such a part the plan then needs more RAM than the model run as one stage. |
 | `slow traffic` | Bytes written to and read back from slow memory in one inference, measured by running the plan once on the host runtime. It reads `not measured` with the reason when there is no host runtime or when a `While` loop's iteration count depends on the input values. It is absent when the plan does not fit the slow budget. |
+| `unchained` | Stages that would run as a chain, but where no two neighbors fit the fast budget as one: the bytes of the tensors between them, which pass through slow memory, the stage and run counts, and the fast memory the smallest chain of two needs. One row per graph, `unchained in subgraph N` for a control-flow subgraph. A compressed plan leaves out the last figure. |
 | `smallest budget` | The smallest fast budget that fits, to 32 bytes, with the slow memory given or unbounded without one, and the budget 32 bytes below it, which does not fit. `none` when `compile` writes no plan at any fast budget, with the reason: the slow memory given, the flash budget, or the runtime loader. Each budget tried is a full compile. |
 
 ### Flash
@@ -240,11 +243,12 @@ then these sections:
 | `model` | Name, format, dtype, interface, operator and tensor counts, unscheduled peak, largest tensor, unsupported operators |
 | `tflite_micro` | TFLite Micro's arena head, what it excludes, and `export` with what [`tigris export`](/toolchain/export/) finds for `arm-none-eabi`; `null` for an ONNX model and for a TFLite model without the `TFLite Micro arena` row |
 | `executorch` | For a `.pt2`: the `ExecuTorch model memory` row as `arena_bytes`, the `cpu` it is for, what it `includes`, and the `reason` when it was not measured; `null` for other models |
-| `fast` | Budget, verdict, scheduled peak, stage counts, every blocking stage with its reason |
+| `fast` | Budget, verdict, `plan_budget_bytes` the plan figures are for, `plan_error` when the writer or loader refuses the plan, scheduled peak, stage counts, every blocking stage with its reason |
 | `slow` | Budget, peak, whether it fits, measured `traffic` as `written` and `read` bytes or `null` |
 | `flash` | Budget, weight and plan bytes, whether it fits, estimates |
 | `runtime_build` | Each build limit the plan needs above its default, with `name`, `needed` and `default`; empty when the defaults suffice |
 | `smallest_fit` | The `smallest budget` row as `budget_bytes`, `below_bytes` and `slow_budget_bytes`; `budget_bytes` is `null` when no fast budget fits, with `reason` `memory`, `flash` or `loader`, and the whole field is `null` when the model cannot compile |
+| `unchained` | One entry per `unchained` run: `subgraph` (0 for the main graph), `stages`, `slow_bytes`, `smallest_chain_bytes` |
 | `stages` | One entry per stage |
 
 Sizes are in bytes. A field that does not apply is `null`.
