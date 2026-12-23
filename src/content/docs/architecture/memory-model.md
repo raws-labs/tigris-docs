@@ -25,8 +25,8 @@ The primary working memory for inference. All activation tensors during op execu
 
 Inter-stage tensor storage, needed by any multi-stage plan. Usually external PSRAM, present on targets like ESP32-S3 (2-16 MB depending on variant); any other writable RAM region works as well.
 
-- Bump allocator, persistent across stages.
-- Compacted after each stage: dead tensors are reclaimed and live tensors are shifted down.
+- Persistent across stages. New tensors go into the largest free gap, which includes the space of tensors no later stage reads.
+- Compacted only when no gap holds what the next stage stores: live tensors are then shifted down.
 - Stage inputs are loaded from here into the fast arena. Stage outputs are spilled from the fast arena to here.
 - Model inputs are placed here before inference, and model outputs remain here after inference completes, except in a plan that reads its inputs in place (see [Special tensors](#special-tensors)).
 - Compaction keeps every tensor aligned to `TIGRIS_TENSOR_ALIGN`. A slow buffer whose base is not aligned leaves the bytes below its first aligned address unused.

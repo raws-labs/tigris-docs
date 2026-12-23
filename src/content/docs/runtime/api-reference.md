@@ -175,7 +175,7 @@ tigris_mem_error_t tigris_mem_alloc_slow(
     uint32_t      size_bytes);
 ```
 
-Bump-allocate in the slow buffer. Sets `tensor_ptrs[tensor_idx]` to the allocated address.
+Allocate in the slow buffer's open gap, the range from `slow_next` to `slow_end`. Sets `tensor_ptrs[tensor_idx]` to the allocated address. After `tigris_mem_init()` the gap is the whole buffer from its first aligned address.
 
 The executor's own fast-arena allocation, load, spill, tile and reset functions
 are internal to the runtime sources and not part of this API.
@@ -680,6 +680,8 @@ typedef struct {
     uint8_t     *slow_base;
     uint32_t     slow_size;
     uint32_t     slow_used;
+    uint32_t     slow_next;
+    uint32_t     slow_end;
     uint32_t     slow_peak;
     struct tigris_exec_stats *stats;
 #ifdef TIGRIS_TRACE
@@ -696,6 +698,10 @@ typedef struct {
 `tigris_mem_init()`. It includes executor-managed compressed-weight bumps as
 well as ordinary fast-arena allocations. Inspect `mem.fast_peak` after
 inference; backend workspace outside the usable arena is not included.
+
+`slow_used` is the number of slow bytes tensors hold and `slow_peak` its
+high-water mark. `slow_next` and `slow_end` bound the free gap the next slow
+allocations use.
 
 ### tigris_executor_workspace_t
 
