@@ -484,7 +484,7 @@ Error: no model written: REASON
 | Reason | Meaning |
 |---|---|
 | `models with several subgraphs are not exported` | The model has more than one subgraph, as models with `IF` or `WHILE` do |
-| `metadata NAME is not supported` | The model carries metadata that may refer to tensors by index, such as an offline memory plan. Only `min_runtime_version` and `CONVERSION_METADATA` are kept. |
+| `metadata NAME is not supported` | The model carries metadata that may refer to tensors by index, such as an offline memory plan. Only `min_runtime_version`, `CONVERSION_METADATA` and `keep_stablehlo_constant` are kept. |
 | `a tensor type TFLite Micro's arena model does not know` | A tensor has a storage type such as int4 |
 | `TFLite Micro's scratch buffers for KIND are not modeled` | A kernel requests scratch buffers the arena figure does not size: `CUSTOM` (for example detection post-processing), `MIRROR_PAD`, `UNIDIRECTIONAL_SEQUENCE_LSTM`, `SVDF`, `TRANSPOSE_CONV`, `ADD_N` |
 | `TFLite Micro's persistent allocations for KIND are not modeled` | An operator whose persistent allocations are not modeled |
