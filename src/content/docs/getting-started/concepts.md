@@ -51,7 +51,8 @@ output storage.
 
 The compiler splits the model graph into stages: groups of operators whose
 modeled activation working set fits within the SRAM budget. Within a normal
-stage, the runtime allocates tensors from the fast arena, reclaims dead tensors,
+stage, the runtime places tensors in the fast arena so that those with disjoint
+lifetimes share bytes. Where it finds no such placement, it reclaims dead tensors
 and can compact before retrying an allocation. It may overflow an allocation to
 the slow arena where that execution path permits. Between stages, intermediate
 tensors that are still needed later spill to PSRAM and reload when consumed. If

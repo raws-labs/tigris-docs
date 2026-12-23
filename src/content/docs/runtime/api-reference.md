@@ -323,7 +323,7 @@ place, the start of the room below them. A plan of an earlier schema states no
 peak and is not checked up front.
 
 The executor allocates within the supplied arenas, compacts live fast tensors
-when required, and can overflow some normal-stage allocations to the slow
+where a normal stage has no fixed placement, and can overflow some normal-stage allocations to the slow
 arena. If the bounded fallback cannot satisfy an allocation, this function
 returns `TIGRIS_EXEC_ERR_MEM`; it does not acquire more memory from a
 general-purpose heap.
