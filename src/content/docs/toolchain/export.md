@@ -529,9 +529,12 @@ and reports it as a memory row, without writing a file:
 When export would write nothing, the row reads `none` and the reason, followed by
 the kernels and target when the reason is that no smaller arena was found. A
 model with several subgraphs or a tensor type TFLite Micro's arena model does not
-know gets neither row, and so does a file export does not read, such as one with
-buffers stored outside the FlatBuffer.
+know gets neither row, and so does a file export does not read.
 `analyze --json` reports the same result under `tflite_micro.export`.
+
+Weights stored outside the FlatBuffer, as `ai-edge-quantizer` writes them, are
+moved inside. TFLite Micro reads no others: it runs such a file without an error
+and returns wrong outputs.
 
 For an ExecuTorch program, `tigris analyze model.pte` prints the program as
 lowered and after export, with the same options; see
