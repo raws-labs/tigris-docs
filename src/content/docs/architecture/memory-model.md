@@ -5,7 +5,7 @@ sidebar:
   order: 330
 ---
 
-TiGrIS uses a three-region memory model designed for embedded devices with heterogeneous memory: small fast SRAM, large slow PSRAM, and read-only flash. The compiler fixes the operator schedule, stage and tile strategy, and activation-memory bounds. The runtime then assigns addresses from caller-provided fast and slow arenas with bounded bump allocation, reset, and compaction. The core executor does not call a general-purpose heap allocator during inference; it can still report out-of-memory when either arena is too small.
+TiGrIS uses a three-region memory model designed for embedded devices with heterogeneous memory: small fast SRAM, large slow PSRAM, and read-only flash. The compiler fixes the operator schedule, stage and tile strategy, and activation-memory bounds. The runtime then assigns addresses from caller-provided fast and slow arenas with bounded placement, reset, and compaction. The core executor does not call a general-purpose heap allocator during inference; it can still report out-of-memory when either arena is too small.
 
 Tensors that cross stage boundaries spill from the fast arena to the slow arena, normally PSRAM or another writable RAM region such as a second SRAM bank. Flash is read-only and cannot serve as spill storage.
 
@@ -15,7 +15,8 @@ Tensors that cross stage boundaries spill from the fast arena to the slow arena,
 
 The primary working memory for inference. All activation tensors during op execution live here.
 
-- Bump allocator, pointer advances forward with alignment padding.
+- A normal stage places each tensor at a fixed offset inside its scheduled working set, computed at stage entry from the tensor lifetimes in the plan.
+- Tiled stages and chains bump-allocate: a pointer advances with alignment padding.
 - Reset per stage or per tile iteration.
 - Size set by the `-m` flag (e.g., `-m 256K`).
 - An optional `fast_reserved` prefix at the start of the arena holds decompressed weight blocks and survives arena resets. With `-c lz4` the compiler reserves it out of the `-m` budget and plans activations in the rest.
@@ -54,7 +55,7 @@ uses one process-global, non-re-entrant workspace.
 
 ## Arena allocation
 
-The fast arena is a contiguous block of SRAM. Allocation works as follows:
+The fast arena is a contiguous block of SRAM. A normal stage gives tensors with disjoint lifetimes the same bytes, so nothing moves while it runs. Where no such placement is found, and in tiled stages and chains, the arena is bump-allocated:
 
 ```text
 Arena layout:
@@ -74,8 +75,8 @@ Low addr                                 High addr
 
 ### OOM handling
 
-For a normal stage, if an activation allocation exceeds the remaining fast
-arena space:
+For a normal stage without a placement, if an activation allocation exceeds the
+remaining fast arena space:
 
 1. **Compact**: Scan for tensors whose last consumer has run. Reclaim their space by shifting subsequent live tensors down. Retry the allocation.
 2. **Overflow**: If compaction is insufficient, try the slow pool (PSRAM). A successful fallback incurs latency from slow memory access.
@@ -91,7 +92,8 @@ not fall back to an unbounded heap allocation.
 
 The executor derives each tensor's last consumer from the compiled operator
 order. After that consumer executes, the tensor pointer is invalidated and its
-arena range becomes eligible for reclamation during compaction.
+arena range is free: a placed stage has already given it to later tensors, and
+a bump-allocated one reclaims it during compaction.
 
 ### Inter-stage (between stages)
 
