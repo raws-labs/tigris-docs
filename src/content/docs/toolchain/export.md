@@ -536,6 +536,9 @@ Weights stored outside the FlatBuffer, as `ai-edge-quantizer` writes them, are
 moved inside. TFLite Micro reads no others: it runs such a file without an error
 and returns wrong outputs.
 
+A rewritten TFLite model names TiGrIS in its `description` field, after the
+original text. ExecuTorch programs have no such field.
+
 For an ExecuTorch program, `tigris analyze model.pte` prints the program as
 lowered and after export, with the same options; see
 [ExecuTorch programs](/toolchain/analyze/#executorch-programs) on the analyze page.
