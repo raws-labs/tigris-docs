@@ -68,7 +68,7 @@
   "operators": [
     {
       "conditional_fallbacks": {
-        "cmsis-nn": "falls back for dilation other than 1",
+        "cmsis-nn": "falls back for tiled dilation other than 1",
         "esp-nn": "falls back for dilation other than 1; asymmetric padding falls back when its preparation-time workspace is insufficient"
       },
       "opcode": 1,
@@ -170,8 +170,8 @@
     },
     {
       "conditional_fallbacks": {
-        "cmsis-nn": "falls back for constants, broadcasting, non-per-tensor quantization, requantization shifts outside [-31, 15], width, row or rolled tiles, or CMSIS_NN_USE_SINGLE_ROUNDING",
-        "esp-nn": "falls back for constants, broadcasting, non-per-tensor quantization, requantization shifts outside [-31, 15], or width, row or rolled tiles"
+        "cmsis-nn": "falls back for constants, broadcasting other than one value per channel, non-per-tensor quantization, requantization shifts outside [-31, 15], or CMSIS_NN_USE_SINGLE_ROUNDING",
+        "esp-nn": "falls back for constants, broadcasting other than one value per channel, non-per-tensor quantization, requantization shifts outside [-31, 15], or an output tile that does not start on an 8-byte boundary"
       },
       "constraints": [
         "each operand has the output's shape or broadcasts to it, a tensor operand at the output's rank; tiled only when every operand is dense, a repeating constant, or one value per channel as the second operand; a constant operand, on either side, float or per-tensor int8; one per element runs untiled",
@@ -569,7 +569,7 @@
     },
     {
       "conditional_fallbacks": {
-        "cmsis-nn": "falls back unless dynamic operands have identical shapes and both inputs and output have equal per-tensor scales and zero points; width, row and rolled tiles fall back"
+        "cmsis-nn": "falls back unless dynamic operands have identical shapes and both inputs and output have equal per-tensor scales and zero points"
       },
       "constraints": [
         "each operand has the output's shape or broadcasts to it, a tensor operand at the output's rank; tiled only when every operand is dense, a repeating constant, or one value per channel as the second operand; a constant operand, on either side, float or per-tensor int8; one per element runs untiled; int8 quantization must match"
@@ -585,7 +585,7 @@
     },
     {
       "conditional_fallbacks": {
-        "cmsis-nn": "falls back unless dynamic operands have identical shapes and both inputs and output have equal per-tensor scales and zero points; width, row and rolled tiles fall back"
+        "cmsis-nn": "falls back unless dynamic operands have identical shapes and both inputs and output have equal per-tensor scales and zero points"
       },
       "constraints": [
         "each operand has the output's shape or broadcasts to it, a tensor operand at the output's rank; tiled only when every operand is dense, a repeating constant, or one value per channel as the second operand; a constant operand, on either side, float or per-tensor int8; one per element runs untiled; int8 quantization must match"
@@ -1117,7 +1117,7 @@
     },
     {
       "constraints": [
-        "state kept between runs; int8 with int16 state and time weights; untiled"
+        "state kept between runs; int8 with int16 state and time weights; bands along the batch"
       ],
       "opcode": 85,
       "operator": "Svdf",
@@ -1130,7 +1130,7 @@
     },
     {
       "constraints": [
-        "hidden and cell state kept between runs; every gate, no peepholes, projection or layer normalization; tanh cell activation; int8 with an int16 cell state; untiled"
+        "hidden and cell state kept between runs, or for a forward ONNX LSTM started each run from constant initial states; every gate, no peepholes, projection or layer normalization; tanh cell activation; int8 with an int16 cell state, the ONNX form float32 only; bands along the batch"
       ],
       "opcode": 86,
       "operator": "Lstm",
@@ -1209,6 +1209,32 @@
     {
       "opcode": 92,
       "operator": "Gelu",
+      "routes": {
+        "cmsis-nn": "fallback:s8_ref",
+        "esp-nn": "fallback:s8_ref",
+        "reference": "native",
+        "s8_ref": "native"
+      }
+    },
+    {
+      "constraints": [
+        "forward GRU with Sigmoid and Tanh gates, linear_before_reset 0 or 1, sequence first or batch first; constant weights, biases and initial hidden state; full-length sequences; float32; bands along the batch"
+      ],
+      "opcode": 93,
+      "operator": "Gru",
+      "routes": {
+        "cmsis-nn": "unsupported",
+        "esp-nn": "unsupported",
+        "reference": "native",
+        "s8_ref": "unsupported"
+      }
+    },
+    {
+      "constraints": [
+        "alpha and beta as ONNX defines them; int8 per-tensor, each code dequantized, mapped in float32 and quantized as the plan states; pointwise"
+      ],
+      "opcode": 94,
+      "operator": "HardSigmoid",
       "routes": {
         "cmsis-nn": "fallback:s8_ref",
         "esp-nn": "fallback:s8_ref",
