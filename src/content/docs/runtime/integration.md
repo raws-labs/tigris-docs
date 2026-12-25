@@ -170,6 +170,32 @@ buffer must hold the inputs and the outputs, more than the `slow memory` figure.
 Inputs placed in the fast arena another way are read in place only when the
 room for the decompressed weights is free directly below them.
 
+A plan compiled with `--allow-input-overwrite` may write over every input during
+the run: write all inputs again before the next run.
+
+### Stream the input
+
+A plan compiled with `--stream-input` has no buffer for its input. Name the
+source of the rows after `tigris_mem_init()` instead of writing the input:
+
+```c
+static int next_rows(void *ctx, int32_t first_row, int32_t rows, void *dst)
+{
+    /* Write rows [first_row, first_row + rows) to dst in the dtype and layout
+       the plan stores. Return 0, or another value to stop the run. */
+    return camera_read_rows(ctx, first_row, rows, dst);
+}
+
+tigris_input_stream(&mem, next_rows, &camera);
+```
+
+The run calls it from its own thread, with ascending rows and none twice. Rows
+no band reads are left out. When the source delivers the dtype the model
+declares, convert with
+[`tigris_input_convert()`](/runtime/api-reference/#tigris_input_convert). The
+source has to wait between calls: a sensor that runs freely without a frame
+buffer loses rows unless the first stage keeps up with it.
+
 ## 7. Run inference
 
 ```c

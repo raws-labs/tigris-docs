@@ -29,6 +29,8 @@ tigris compile MODEL -m FAST [-m SLOW] [-f FLASH] [-c lz4] [--xip] [-o PLAN]
 | `--input-shape` | `NAME:1x3x224x224`, repeatable | Shape for an input the model leaves open; an open dimension is otherwise bound to 1 |
 | `--keep-names` | flag | Keep every operator and tensor name in the plan for `inspect`; by default the plan names only the model, its inputs and its outputs |
 | `--int8-io` | flag | Hand over model inputs and read back outputs in the plan's int8 encoding; the application quantizes and dequantizes. See [Model interface](#model-interface) |
+| `--allow-input-overwrite` | flag | Reuse the model input's memory once it has been read. See [Memory of the model input](#memory-of-the-model-input) |
+| `--stream-input` | flag | Take the model input row by row during the run instead of whole before it. See [Memory of the model input](#memory-of-the-model-input) |
 
 Sizes and the two memory pools are explained in the
 [CLI overview](/toolchain/overview/#memory-budgets).
@@ -163,6 +165,35 @@ such as int64 indices or float32 section results, keep the dtype the model
 declares. When no input or output is stored as quantized int8, or every one is
 already declared int8, the option changes nothing and `compile` stops with an
 error.
+
+## Memory of the model input
+
+A model input placed in slow memory stays there unchanged, so its bytes are
+taken for the whole run. Two options lower that; each can be used alone, and
+`analyze` takes both.
+
+`--allow-input-overwrite` lets a stage write its output over inputs nothing
+reads again, the model input included. The application places every model input
+again before each run. The option changes nothing for a model with subgraphs.
+
+`--stream-input` leaves the model input out of slow memory. The run asks the
+application for the next rows when it needs them, in ascending order and none
+twice, so the source can be an image decoder, a file or a sensor that waits.
+See [Stream the input](/runtime/integration/#stream-the-input) for the runtime
+side; [`codegen`](/toolchain/codegen/) writes the callback to fill in. The
+model needs one input and no subgraphs, and its first operators have to read
+that input alone in bands of rows. `compile` stops with the reason otherwise.
+
+Smallest fast plus slow memory found for int8 models, with CMSIS-NN scratch:
+
+| Model | Neither | `--allow-input-overwrite` | Both |
+|---|---|---|---|
+| MobileNetV2 0.35, 224x224 | 217.6 KiB | 169.0 KiB | 87.1 KiB |
+| MobileNetV1 0.25, 224x224 | 217.1 KiB | 156.8 KiB | 73.6 KiB |
+| ResNet-8, 32x32 | 40.2 KiB | 34.6 KiB | 33.3 KiB |
+
+The last column leaves out any buffer the source of the rows needs. Plans with
+either option need runtime v0.16.1 or later; older runtimes refuse them.
 
 ## Execute in place
 

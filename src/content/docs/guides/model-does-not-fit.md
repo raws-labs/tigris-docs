@@ -154,6 +154,12 @@ peak with it, but the floor is set by the smallest tile of the widest layers, an
 take `--input-shape input:1x3x160x160`, so you can measure before deciding whether to
 retrain or re-export.
 
+**Free the model input's memory.** This lowers the total of fast and slow memory
+rather than the floor. `--allow-input-overwrite` reuses the input's memory once it
+has been read, and `--stream-input` takes the input row by row, so memory does not
+hold it. See
+[Memory of the model input](/toolchain/compile/#memory-of-the-model-input).
+
 ## Levers that do not move it
 
 **`--xip`** does not change the plan's size or the floor. It marks an

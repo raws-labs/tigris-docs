@@ -267,6 +267,41 @@ Returns `TIGRIS_ERR_BAD_INTERFACE` when the declared dtype has no conversion to
 what the plan stores, so an unsupported interface fails rather than being
 approximated.
 
+### tigris_input_convert
+
+```c
+tigris_error_t tigris_input_convert(
+    const tigris_plan_t *plan,
+    uint16_t             tensor_idx,
+    const void          *src,
+    uint32_t             count,
+    void                *dst);
+```
+
+Convert `count` elements of a model input from the dtype the model declares to
+the one the plan stores, as [`tigris_input_write()`](#tigris_input_write) does
+for the whole tensor. `dst` may equal `src` where both dtypes have the same size.
+
+### tigris_input_stream
+
+```c
+typedef int (*tigris_input_rows_fn)(
+    void *ctx, int32_t first_row, int32_t rows, void *dst);
+
+void tigris_input_stream(
+    tigris_mem_t        *mem,
+    tigris_input_rows_fn rows,
+    void                *ctx);
+```
+
+Name the source of the model input's rows for a plan with
+`TIGRIS_FLAG_STREAM_INPUT`, which `tigris_plan_streams_input()` reports. Call it
+after `tigris_mem_init()`, which clears the source. Every run then calls `rows()`
+for `rows` rows from `first_row` on, packed in the dtype and layout the plan
+stores, in ascending order and none twice. A value other than 0 stops the run
+with `TIGRIS_EXEC_ERR_INPUT`, as a missing source does. An input that has a
+buffer is read there instead, which takes slow memory the plan does not count.
+
 ### tigris_output_read
 
 ```c
@@ -593,6 +628,7 @@ in use after the event.
 | `TIGRIS_TRACE_RESET` | Fast memory is reset to its reserved prefix |
 | `TIGRIS_TRACE_WEIGHTS` | A weight block is written to fast memory |
 | `TIGRIS_TRACE_COPY` | State or control-flow operands are copied |
+| `TIGRIS_TRACE_INPUT` | The caller supplied rows of a streamed input |
 
 `tigris analyze --trace` prints these events from the host library.
 
@@ -684,6 +720,8 @@ typedef struct {
     uint32_t     slow_end;
     uint32_t     slow_peak;
     struct tigris_exec_stats *stats;
+    tigris_input_rows_fn input_rows;
+    void        *input_ctx;
 #ifdef TIGRIS_TRACE
     tigris_trace_fn trace_fn;
     void *trace_ctx;
@@ -800,6 +838,7 @@ path: normal, tiled, chained and control flow.
 | -5 | `TIGRIS_EXEC_ERR_TILE` | Tiled execution error |
 | -6 | `TIGRIS_EXEC_ERR_WORKSPACE` | Executor workspace unavailable, NULL or too small |
 | -7 | `TIGRIS_EXEC_ERR_STATE` | Plan keeps state and no state buffer, or too small a one, was given |
+| -8 | `TIGRIS_EXEC_ERR_INPUT` | No source for the streamed input, or it failed |
 
 ## Op Types
 
