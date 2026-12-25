@@ -35,8 +35,9 @@ to 32 bytes, with the slow memory given or unbounded without one.
 | `--input` | path, repeatable | Input for `--trace`: `.bin` or `.npy`, `NAME=FILE` for several; zeros when omitted |
 | `--input-shape` | `NAME:1x3x224x224`, repeatable | Shape for an input the model leaves open; an open dimension is otherwise bound to 1 |
 | `--int8-io` | flag | Analyze the plan with its quantized inputs and outputs declared int8, as [`compile --int8-io`](/toolchain/compile/#model-interface) writes it |
+| `--stream-input` | flag | Take the model input row by row during the run instead of whole before it, as for [`compile`](/toolchain/compile/#memory-of-the-model-input) |
 | `--cpu` | core | ExecuTorch program only: the firmware's Cortex-M core, as for [`export`](/toolchain/export/#kernel-class) |
-| `--allow-input-overwrite` | flag | ExecuTorch program only: let the rewrite reuse the model input's memory once it has been read |
+| `--allow-input-overwrite` | flag | Reuse the model input's memory once it has been read, as for [`compile`](/toolchain/compile/#memory-of-the-model-input); for an ExecuTorch program, let the rewrite do so |
 | `--max-extra-macs` | percent | ExecuTorch program only: limit on recomputed multiply-accumulates, `5%` or `5` |
 
 Sizes and the two memory pools are explained in the

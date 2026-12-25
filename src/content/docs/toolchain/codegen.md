@@ -99,7 +99,9 @@ the build with `#error` on runtime headers that do not define
 `TIGRIS_RUNTIME_VERSION_MAJOR`, which predate that call. The core's init and
 reset return a `tigris_error_t`: `TIGRIS_ERR_TENSOR_SLOTS` when the tensor
 capacity is below the plan's tensor count, and `TIGRIS_ERR_MEM` when an arena
-cannot hold the inputs or the backend's reservation. For a plan of schema 11
+cannot hold the inputs or the backend's reservation. For a plan compiled with
+`--stream-input` nothing is placed: the app contains an empty row callback to
+fill in, and the core's init and reset take one. For a plan of schema 11
 or later `<NAME>_CORE_FAST_ARENA_BYTES` is the plan's scheduled peak plus the
 compressed-weight reserve, the arena a run of that plan requires on a runtime
 whose `TIGRIS_TENSOR_ALIGN` is at most 32. The header stops the build with
