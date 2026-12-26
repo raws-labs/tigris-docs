@@ -458,6 +458,11 @@ A `PAD` in front of a convolution that equals the convolution's `SAME` padding i
 folded into it. Export tries every run and band count, with and without the
 folds, and writes the one with the lowest total. One run is banded per model.
 
+Firmware that registers its operators one by one, with a
+`MicroMutableOpResolver`, needs `AddSlice()` and `AddConcatenation()`, and
+`AddPad()` or `AddPadV2()` when the written model uses them. Without them
+`AllocateTensors()` fails with `Didn't find op for builtin opcode`.
+
 ### When nothing is smaller
 
 When no rewrite lowers the total, export writes an unchanged copy and exits
