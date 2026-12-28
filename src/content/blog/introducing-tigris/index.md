@@ -79,7 +79,7 @@ TiGrIS uses three techniques, applied in order, to fit a model into a given SRAM
 
 **Spatial tiling** handles stages where even a single operator's input and output tensors exceed the budget. A convolutional layer doesn't need the entire input tensor at once. It reads a small spatial window per output pixel. If you process output rows in strips, say 24 rows at a time instead of all 96, you only need to hold one strip of input and one strip of output in SRAM simultaneously. Peak memory drops proportionally. The compiler determines how many strips are needed, how many halo rows to overlap for convolution padding, and where to spill intermediates.
 
-This is a well-known technique. [MCUNet](https://mcunet.mit.edu/) published the idea in 2021 and showed results on models found by neural architecture search. TiGrIS applies it to arbitrary models.
+This is a well-known technique, published by [MCUNet](https://mcunet.mit.edu/) in 2021.
 
 **Chain tiling** is an optimization on top of spatial tiling. When consecutive stages are all spatially tileable (e.g. Conv followed by DW Conv followed by PW Conv), the compiler can fuse them into a single streaming pass. The intermediate tensors between fused ops never fully materialize in the arena. This significantly reduces both memory and the number of PSRAM round-trips.
 
@@ -116,11 +116,9 @@ The matched INT8 DS-CNN is the no-tiling baseline:
 | TiGrIS | ESP-NN | 29.39 ms | 39 KB plan | same winning class |
 | TFLite Micro | ESP-NN | 30.43 ms | 41 KB model | same winning class |
 
-TiGrIS has 3.4% lower mean latency in this capture and its plan artifact is
-4.9% smaller. Those are small differences, which is the point: when the model
-fits, the scheduling layer does not impose a meaningful latency penalty. The
-two device outputs choose the same class; their largest per-logit difference is
-4 INT8 units. This is not a byte-exact cross-runtime claim.
+When the model fits, the scheduling layer does not impose a meaningful latency
+penalty. The two device outputs choose the same class; their largest per-logit
+difference is 4 INT8 units. This is not a byte-exact cross-runtime claim.
 
 The table deliberately omits a RAM comparison. TiGrIS reports its planned fast
 arena while TFLM reports a configured tensor arena; neither number is an

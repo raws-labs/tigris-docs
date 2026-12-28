@@ -82,8 +82,8 @@ The result runs one of two ways today:
 - **On the TiGrIS runtime, for the smallest working set.** The compiler writes a
   plan, a `.tgrs` file, and the portable C runtime executes it in arenas you own,
   with no heap allocation during inference. It can spill to a slower pool such as
-  PSRAM. On a NUCLEO-H753ZI it ran three MobileNetV2 models in 25 to 47 percent less
-  on-chip SRAM, spill included, than TFLite Micro needed for their exported files. The
+  PSRAM. On a NUCLEO-H753ZI it ran three MobileNetV2 models in 28 to 47 percent less
+  on-chip SRAM, spill included, than the exported versions of the same models need. The
   kernel library is chosen when the C glue is generated: reference C, CMSIS-NN or
   ESP-NN.
 

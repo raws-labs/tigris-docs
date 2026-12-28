@@ -44,9 +44,9 @@ Same plan, same output, but the runtime around the kernels still decides how muc
 | Dense autoencoder | 3.0 KiB (3,063 B) | 15.5 KiB (15,828 B) |
 | 1D signal CNN | 2.8 KiB (2,855 B) | 2.9 KiB (2,980 B) |
 
-The dense autoencoder is the clearest case. TiGrIS and TensorFlow Lite Micro run the same CMSIS-NN kernel on the same weights and return the same bytes, yet TiGrIS needs 3,063 bytes of working set against 15,828, a factor of 5.17. Both fit on these boards. But only the memory you do not spend on inference is left for the application, the protocol stack, buffers, and RTOS tasks. Ahead-of-time planning with fixed tensor offsets is where that difference comes from. On the M7 the TiGrIS benchmark firmware is also smaller in flash: 118 against 176 KiB for DS-CNN, 371 against 417 for the autoencoder, and 87 against 145 for the 1D CNN.
+All three models fit on these boards. Only the memory you do not spend on inference is left for the application, the protocol stack, buffers, and RTOS tasks. TiGrIS plans that memory ahead of time, with fixed tensor offsets.
 
-Latency is a more mixed picture, and worth reporting plainly.
+Latency varies with both the model and the board.
 
 | Model | Board | TiGrIS | TensorFlow Lite Micro |
 |---|---|---|---|
@@ -60,9 +60,7 @@ Latency is a more mixed picture, and worth reporting plainly.
 | 1D signal CNN | F446 | 1.56 ms | 1.80 ms |
 | 1D signal CNN | RP2350 | 2.69 ms | n/a |
 
-On the convolutional models TiGrIS is faster on both STM32 targets. On the dense autoencoder TensorFlow Lite Micro is fractionally ahead on the M7 (1.16 against 1.19 ms) and about 3.3% ahead on the M4F. The working-set result is the durable one precisely because it holds even where the latency does not.
-
-The vendor kernels matter regardless. On the M7, CMSIS-NN is 7.4x faster than the portable reference path on DS-CNN, 2.6x on the autoencoder, and 5.4x on the 1D CNN. Kernel optimization and runtime integration solve different problems, and TiGrIS keeps the vendor kernel while owning the memory plan.
+The vendor kernels matter. On the M7, CMSIS-NN is 7.4x faster than the portable reference path on DS-CNN, 2.6x on the autoencoder, and 5.4x on the 1D CNN. Kernel optimization and runtime integration solve different problems, and TiGrIS keeps the vendor kernel while owning the memory plan.
 
 ![Inference latency on the three boards, one panel per model, TiGrIS against TensorFlow Lite Micro on a log scale.](./tigris-cortex-m-framework-comparison.png)
 
