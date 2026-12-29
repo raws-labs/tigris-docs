@@ -13,21 +13,20 @@ and see what it did. For an ExecuTorch program, see how much RAM
 ## Usage
 
 ```bash
-tigris analyze MODEL -m FAST [-m SLOW] [-f FLASH] [-v | --trace | --json]
+tigris analyze MODEL [-m RAM] [-f FLASH] [-v | --trace | --json]
 tigris analyze MODEL.pte [--cpu CORE] [--allow-input-overwrite] [--max-extra-macs PERCENT] [--json]
 ```
 
 With `-m`, `analyze` exits 1 when `compile` with the same options would write no plan, and 0
 otherwise, so a build can use it as a fit check. Without `-m`, it exits 1 when `compile` would
-write no plan at any fast budget. It also searches for the smallest fast budget that fits,
-to 32 bytes, with the slow memory given or unbounded without one.
+write no plan at any budget. It also searches for the smallest budget that fits.
 
 ## Options
 
 | Flag | Type | Description |
 |------|------|-------------|
 | `MODEL` | path | ONNX or TFLite model, PyTorch program (`.pt2`, see [PyTorch programs](#pytorch-programs)) or ExecuTorch program (`.pte`, see [ExecuTorch programs](#executorch-programs)) |
-| `-m`, `--mem` | size, repeatable | Fast memory, then slow memory: `-m 32K -m 1M` or `-m 32K+1M`. Without `-m`, the figures are for the plan at the smallest budget, or at the largest budget tried when none fits. |
+| `-m`, `--mem` | size | RAM for the model: `-m 256K`. `-m 256K+8M` for a fast and a slow memory. Without `-m`, the figures are for the smallest plan found. |
 | `-f`, `--flash` | size | Flash for the plan; adds a flash verdict |
 | `-v`, `--verbose` | flag | Adds the stages table, or every event of a trace |
 | `--json` | flag | The analysis as a versioned JSON document |
@@ -40,34 +39,34 @@ to 32 bytes, with the slow memory given or unbounded without one.
 | `--allow-input-overwrite` | flag | Reuse the model input's memory once it has been read, as for [`compile`](/toolchain/compile/#memory-of-the-model-input); for an ExecuTorch program, let the rewrite do so |
 | `--max-extra-macs` | percent | ExecuTorch program only: limit on recomputed multiply-accumulates, `5%` or `5` |
 
-Sizes and the two memory pools are explained in the
+Sizes and the two forms of `-m` are explained in the
 [CLI overview](/toolchain/overview/#memory-budgets).
 
 ## The report
 
 ```bash
-tigris analyze vww_96_int8.tflite -m 32K -m 1M -f 1M
+tigris analyze vww_96_int8.tflite -m 48K -f 1M
 ```
 
 ```text
 vww_96_int8.tflite   int8, 31 operators
   input    input_1_int8    1x96x96x3 int8 at scale 0.00392157, zero point -128
   output   Identity_int8   1x2 int8 at scale 0.00390625, zero point -128
-fits 32.00 KiB fast memory, 8 stages, 7 tiled
+fits 48.00 KiB, 12 stages, 11 tiled
 
 memory
   TFLite Micro arena     72.00 KiB   its planner and reduction scratch; persistent allocations and other kernel scratch excluded
-  TFLite Micro export   -24.69 KiB   head 72.00 KiB -> 45.00 KiB, persistent +2.31 KiB, +0.25% MACs, reference kernels on arm-none-eabi
+  TFLite Micro export   -24.80 KiB   head 72.00 KiB -> 45.00 KiB, persistent +2.20 KiB, +0.25% MACs, reference kernels on arm-none-eabi
   unscheduled            54.00 KiB
   largest tensor         36.00 KiB   1x48x48x16
-  this plan              28.22 KiB   3.78 KiB headroom
-  slow memory            45.00 KiB   budget 1.00 MiB
-  fast + slow            73.22 KiB   19.22 KiB above unscheduled: on one SRAM this plan saves no RAM
-  slow traffic          109.13 KiB   per inference: 18.00 KiB written, 91.12 KiB read
-  smallest budget         2.50 KiB   with 1.00 MiB slow memory; 2.47 KiB does not fit
+  this plan              47.25 KiB   768 B headroom, without the runtime's own data
+  fast arena             11.25 KiB
+  slow arena             36.00 KiB
+  slow traffic          162.75 KiB   per inference: 40.50 KiB written, 122.25 KiB read
+  smallest budget        44.72 KiB
 
 flash
-  plan           239.32 KiB   weights 213.93 KiB, overhead 25.39 KiB
+  plan           239.44 KiB   weights 213.93 KiB, overhead 25.51 KiB
   flash budget     1.00 MiB   fits
 ```
 
@@ -79,13 +78,14 @@ plan shows the order the caller hands over:
 
 | Verdict | Meaning |
 |---|---|
-| `fits <budget> fast memory, N stages, K tiled` | A plan can be compiled. A stage counts as tiled when it runs in tiles or as part of a chain. |
-| `fits <budget> fast memory; slow memory X needed, Y given` | The fast memory is enough, the second `-m` is not. |
-| `fits <budget> fast memory; the plan is X, the flash budget is Y` | The plan does not fit the `-f` budget. |
-| `does not fit <budget> fast memory: N stages exceed it` | One line per stage follows, largest first, with the fast memory it still needs and why it cannot shrink. |
+| `fits <budget>, N stages, K tiled` | A plan can be compiled. A stage counts as tiled when it runs in tiles or as part of a chain. With two sizes, the line says `fits <budget> fast memory`. |
+| `fits <budget>, ...; the plan is X, the flash budget is Y` | The plan does not fit the `-f` budget. |
+| `does not fit <budget>: the smallest plan found needs X` | No division of the RAM into two arenas gives a plan. The figures below are for the smallest plan. |
+| `fits <budget> fast memory, ...; slow memory X needed, Y given` | With two sizes: the first is enough, the second is not. |
+| `does not fit <budget> fast memory: N stages exceed it` | With two sizes. One line per stage follows, largest first, with the fast memory it still needs and why it cannot shrink. |
 | `cannot compile: N unsupported operators` | The operators and reasons follow; `--json` lists all of them. |
 | `cannot compile: REASON` | An output no operator computes, an activation dtype the runtime does not run, or why the plan writer or the runtime loader refuses the plan. |
-| `no budget given; figures for the plan at <budget> fast memory` | No `-m` was given; see `-m`. |
+| `no budget given; figures for the smallest plan found` | No `-m` was given; see `-m`. |
 | `no budget given; memory figures only` | No `-m` was given and no plan was made. |
 
 A stage that does not fit names its reason:
@@ -109,12 +109,13 @@ change in each case.
 | `ExecuTorch model memory` | For a PyTorch program (`.pt2`): the planned buffer of ExecuTorch's Cortex-M7 lowering of the same program, which holds its activations and CMSIS-NN scratch. ExecuTorch's figure, read from the lowered program; `not measured` and the reason without `executorch`; see [PyTorch programs](#pytorch-programs). |
 | `unscheduled` | The activation peak if the whole model ran as one stage. |
 | `largest tensor` | The largest activation and its shape. |
-| `this plan` | The fast memory the plan uses, its activations plus the decompressed weights of an LZ4 plan, and the headroom left in the budget. A kernel library's scratch, such as CMSIS-NN's, comes on top in the fast arena at run time; [Runtime Integration](/runtime/integration/) sizes it. |
-| `slow memory` | What the tensors that cross stage boundaries need in the slow pool. |
-| `fast + slow` | `this plan` plus `slow memory`: the RAM a part needs when one SRAM holds both arenas. Shown when the plan uses slow memory, and flagged when it is not below `unscheduled`, since on such a part the plan then needs more RAM than the model run as one stage. |
+| `this plan` | The RAM the plan's activations and the decompressed weights of an LZ4 plan use, and the headroom left in the budget. With two sizes, the fast memory alone. The runtime's own data comes on top, and so does a kernel library's scratch, such as CMSIS-NN's, in the fast arena; [Runtime Integration](/runtime/integration/) sizes them. |
+| `fast arena`, `slow arena` | How the compiler divided `this plan`: the arena the kernels compute in, and the one that holds the tensors that cross stage boundaries. Absent when the plan needs no slow arena. |
+| `slow memory` | With two sizes: what the tensors that cross stage boundaries need in the slow arena. |
+| `fast + slow` | With two sizes: `this plan` plus `slow memory`: the RAM a part needs when one SRAM holds both arenas. Shown when the plan uses slow memory, and flagged when it is not below `unscheduled`, since on such a part the plan then needs more RAM than the model run as one stage. |
 | `slow traffic` | Bytes written to and read back from slow memory in one inference, measured by running the plan once on the host runtime. It reads `not measured` with the reason when there is no host runtime or when a `While` loop's iteration count depends on the input values. It is absent when the plan does not fit the slow budget. |
 | `unchained` | Stages that would run as a chain, but where no two neighbors fit the fast budget as one: the bytes of the tensors between them, which pass through slow memory, the stage and run counts, and the fast memory the smallest chain of two needs. One row per graph, `unchained in subgraph N` for a control-flow subgraph. A compressed plan leaves out the last figure. |
-| `smallest budget` | The smallest fast budget that fits, to 32 bytes, with the slow memory given or unbounded without one, and the budget 32 bytes below it, which does not fit. `none` when `compile` writes no plan at any fast budget, with the reason: the slow memory given, the flash budget, or the runtime loader. Each budget tried is a full compile. |
+| `smallest budget` | The RAM of the smallest plan found. With two sizes, the smallest fast budget that fits beside the slow memory given, to 32 bytes, and the budget 32 bytes below it, which does not fit. `none` when `compile` writes no plan at any budget, with the reason: the slow memory given, the flash budget, or the runtime loader. Each budget tried is a full compile. |
 
 ### Flash
 
@@ -167,28 +168,31 @@ and width, `chain of N, tile height H` for the first stage of a chain, or
 `--trace` compiles the plan in memory, runs it once on the host runtime bundled
 with the package, and prints what the runtime did. The numbers are measured, not
 predicted: the runtime reports every allocation, load, spill and tile as it
-happens. It needs `-m` and a plan that fits the fast and the slow budget;
+happens. It needs `-m` and a plan that fits;
 otherwise it stops with `no plan to trace`, and `analyze` without `--trace` says
 why.
 
 ```bash
-tigris analyze vww_96_int8.tflite -m 32K -m 1M --trace
+tigris analyze vww_96_int8.tflite -m 48K --trace
 ```
 
 ```text
-vww_96_int8.tflite   traced on runtime 0.13.0, host reference backend, zero input
-  moved       18.00 KiB written, 91.12 KiB read
-  fast peak   28.22 KiB of 28.22 KiB
+vww_96_int8.tflite   traced on runtime 0.16.3, host reference backend, zero input
+  moved       40.50 KiB written, 122.25 KiB read
+  fast peak   11.25 KiB of 11.25 KiB
 
 stage   kind      tiles        read     written   fast peak   slow used
-    0   chain 7      12   73.12 KiB   18.00 KiB   28.22 KiB   45.00 KiB
-    7   untiled           18.00 KiB         2 B   22.50 KiB   18.03 KiB
+    0   chain 4      24   72.00 KiB    9.00 KiB    8.72 KiB   36.00 KiB
+    4   chain 2       6   12.75 KiB   18.00 KiB    9.75 KiB   27.00 KiB
+    6   chain 2       6   21.75 KiB    4.50 KiB    8.25 KiB   22.50 KiB
+    8   chain 3       4    6.75 KiB    9.00 KiB   10.12 KiB   13.50 KiB
+   11   untiled            9.00 KiB         2 B   11.25 KiB    9.03 KiB
 
-272 events; their bytes equal the runtime's own counters. Host alignment is 32 bytes; a target with less uses at most these bytes.
+488 events; their bytes equal the runtime's own counters. Host alignment is 32 bytes; a target with less uses at most these bytes.
 ```
 
 `moved` is the traffic between fast and slow memory for one inference: bytes
-written to slow memory and bytes read back. When the slow pool is external PSRAM,
+written to slow memory and bytes read back. When the slow arena is in external PSRAM,
 this traffic costs time on every inference. `fast peak` is the highest fast memory
 use, out of the arena the host runtime gives the plan: the size
 `tigris_fast_arena_required()` returns. Each row of the table is one stage or
@@ -203,18 +207,18 @@ bytes; a target with smaller alignment needs at most the memory shown.
 With `-v`, every event follows, grouped by stage and by tile:
 
 ```text
-stage 0   chain 7
-    alloc   model/activation_6/Relu;model...                slow+27648   18.00 KiB
-    alloc   model/activation/Relu;model/b...                fast+0        4.12 KiB
+stage 0   chain 4
+    alloc   model/activation_3/Relu;model...                slow+512256   9.00 KiB
+    alloc   model/activation/Relu;model/b...                fast+0        1.88 KiB
     ...
-  tile 1    rows 2-24
-    alloc   input_1_int8                                    fast+22272    6.47 KiB
-    load    input_1_int8                       slow+576     fast+22272    6.47 KiB   rows 2-24
-    move    model/activation/Relu;model/b...   fast+384     fast+0        2.62 KiB
+  tile 1    rows 2-12
+    alloc   input_1_int8                                    fast+5760     3.09 KiB
+    load    input_1_int8                       slow+576     fast+5760     3.09 KiB   rows 2-12
+    move    model/activation/Relu;model/b...   fast+384     fast+0        1.12 KiB
     op      Conv_3
     ...
-    spill   model/activation_6/Relu;model...   fast+20736   slow+29184    1.50 KiB   rows 2-3
-    reset                                                   fast+22272
+    spill   model/activation_3/Relu;model...   fast+5376    slow+512640      384 B   rows 1-1
+    reset                                                   fast+5760
 ```
 
 | Event | Meaning |
@@ -245,28 +249,29 @@ then these sections:
 | `tflite_micro` | TFLite Micro's arena head, what it excludes, and `export` with what [`tigris export`](/toolchain/export/) finds for `arm-none-eabi`; `null` for an ONNX model and for a TFLite model without the `TFLite Micro arena` row |
 | `executorch` | For a `.pt2`: the `ExecuTorch model memory` row as `arena_bytes`, the `cpu` it is for, what it `includes`, and the `reason` when it was not measured; `null` for other models |
 | `fast` | Budget, verdict, `plan_budget_bytes` the plan figures are for, `plan_error` when the writer or loader refuses the plan, scheduled peak, stage counts, every blocking stage with its reason |
+| `shared` | With one `-m` size: the budget, the RAM both arenas take and whether it fits. `fast` and `slow` then hold the division the compiler picked; `null` with two sizes |
 | `slow` | Budget, peak, whether it fits, measured `traffic` as `written` and `read` bytes or `null` |
 | `flash` | Budget, weight and plan bytes, whether it fits, estimates |
 | `runtime_build` | Each build limit the plan needs above its default, with `name`, `needed` and `default`; empty when the defaults suffice |
-| `smallest_fit` | The `smallest budget` row as `budget_bytes`, `below_bytes` and `slow_budget_bytes`; `budget_bytes` is `null` when no fast budget fits, with `reason` `memory`, `flash` or `loader`, and the whole field is `null` when the model cannot compile |
+| `smallest_fit` | The `smallest budget` row as `budget_bytes`, `below_bytes` and `slow_budget_bytes`, the last two `null` with one size; `budget_bytes` is `null` when no budget fits, with `reason` `memory`, `flash` or `loader`, and the whole field is `null` when the model cannot compile |
 | `unchained` | One entry per `unchained` run: `subgraph` (0 for the main graph), `stages`, `slow_bytes`, `smallest_chain_bytes` |
 | `stages` | One entry per stage |
 
 Sizes are in bytes. A field that does not apply is `null`.
 
 ```bash
-tigris analyze vww_96_int8.tflite -m 32K -m 1M --json
+tigris analyze vww_96_int8.tflite -m 48K --json
 ```
 
 ```json
   "slow": {
-    "budget_bytes": 1048576,
-    "peak_bytes": 46080,
+    "budget_bytes": 37536,
+    "peak_bytes": 36864,
     "fits": true,
     "overflow_stages": [],
     "traffic": {
-      "written": 18434,
-      "read": 93312
+      "written": 41474,
+      "read": 125184
     }
   },
 ```
@@ -283,35 +288,34 @@ memory section adds what ExecuTorch needs for the same program, measured when
 `executorch` is installed as well:
 
 ```bash
-tigris analyze mbv2.pt2 --int8-io -m 20K
+tigris analyze mbv2.pt2 --int8-io -m 64K
 ```
 
 ```text
 mbv2.pt2   int8, 65 operators
   input    x                          1x3x96x96 int8 at scale 0.0317549, zero point 0
   output   dequantize_per_tensor_78   1x1000 int8 at scale 0.00531865, zero point 10
-fits 20.00 KiB fast memory, 17 stages, 15 tiled
+fits 64.00 KiB, 14 stages, 13 tiled
 
 memory
   ExecuTorch model memory   135.00 KiB   planned buffer of its Cortex-M7 lowering: activations and CMSIS-NN scratch
   unscheduled               135.00 KiB
   largest tensor            108.00 KiB   1x48x48x48
-  this plan                  18.38 KiB   1.62 KiB headroom
-  slow memory                31.50 KiB
-  fast + slow                49.88 KiB   RAM when one SRAM holds both arenas
-  slow traffic              219.23 KiB   per inference: 68.48 KiB written, 150.75 KiB read
-  smallest budget             3.31 KiB   3.28 KiB does not fit
+  this plan                  60.75 KiB   3.25 KiB headroom, without the runtime's own data
+  fast arena                 29.25 KiB
+  slow arena                 31.50 KiB
+  slow traffic               77.76 KiB   per inference: 12.23 KiB written, 65.53 KiB read
+  smallest budget            49.78 KiB
 
 flash
-  plan   1.67 MiB   weights 1.61 MiB, overhead 63.38 KiB
+  plan   1.67 MiB   weights 1.61 MiB, overhead 63.25 KiB
 ```
 
 `analyze` lowers the program for Cortex-M7 with ExecuTorch's Cortex-M backend
 and reads the size of the planned buffer from the
 result: the one buffer ExecuTorch runs the model in, activations and CMSIS-NN
-scratch together. The TiGrIS rows below it count the plan's activations: 18.38
-KiB in fast memory and 31.50 KiB in slow memory for this plan, with CMSIS-NN's
-scratch, 5.00 KiB for this model, on top in the fast arena. When the row cannot
+scratch together. The TiGrIS rows below it count the plan's activations: 60.75
+KiB for this plan, with CMSIS-NN's scratch on top in the fast arena. When the row cannot
 be measured it reads `not measured` and the reason, for example
 `executorch is not installed` or `its Cortex-M lowering failed:` and the first
 line of ExecuTorch's error.
@@ -364,7 +368,7 @@ tigris analyze model.tflite -m 64K
 On-chip SRAM next to external PSRAM, with a flash check:
 
 ```bash
-tigris analyze model.onnx -m 232K -m 6M -f 4M
+tigris analyze model.onnx -m 232K+6M -f 4M
 ```
 
 A stock ONNX export with a free batch dimension, at batch 4:
@@ -376,6 +380,6 @@ tigris analyze model.onnx -m 256K --input-shape input:4x3x224x224
 The per-stage table and a trace on a real input:
 
 ```bash
-tigris analyze model.tflite -m 32K -v
-tigris analyze model.tflite -m 32K --trace --input sample.npy
+tigris analyze model.tflite -m 64K -v
+tigris analyze model.tflite -m 64K --trace --input sample.npy
 ```

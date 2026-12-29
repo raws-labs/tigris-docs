@@ -72,39 +72,44 @@ not, the `converts` line names every reason.
 ## Step 2: Analyze
 
 ```bash
-tigris analyze vww_96_int8.tflite -m 32K -m 1M
+tigris analyze vww_96_int8.tflite -m 48K
 ```
 
 ```text
 vww_96_int8.tflite   int8, 31 operators
   input    input_1_int8    1x96x96x3 int8 at scale 0.00392157, zero point -128
   output   Identity_int8   1x2 int8 at scale 0.00390625, zero point -128
-fits 32.00 KiB fast memory, 8 stages, 7 tiled
+fits 48.00 KiB, 12 stages, 11 tiled
 
 memory
   TFLite Micro arena     72.00 KiB   its planner and reduction scratch; persistent allocations and other kernel scratch excluded
-  TFLite Micro export   -24.69 KiB   head 72.00 KiB -> 45.00 KiB, persistent +2.31 KiB, +0.25% MACs, reference kernels on arm-none-eabi
+  TFLite Micro export   -24.80 KiB   head 72.00 KiB -> 45.00 KiB, persistent +2.20 KiB, +0.25% MACs, reference kernels on arm-none-eabi
   unscheduled            54.00 KiB
   largest tensor         36.00 KiB   1x48x48x16
-  this plan              28.22 KiB   3.78 KiB headroom
-  slow memory            45.00 KiB   budget 1.00 MiB
-  slow traffic          109.13 KiB   per inference: 18.00 KiB written, 91.12 KiB read
-  smallest budget         2.50 KiB   with 1.00 MiB slow memory; 2.47 KiB does not fit
+  this plan              47.25 KiB   768 B headroom, without the runtime's own data
+  fast arena             11.25 KiB
+  slow arena             36.00 KiB
+  slow traffic          162.75 KiB   per inference: 40.50 KiB written, 122.25 KiB read
+  smallest budget        44.72 KiB
 
 flash
-  plan   239.32 KiB   weights 213.93 KiB, overhead 25.39 KiB
+  plan   239.44 KiB   weights 213.93 KiB, overhead 25.51 KiB
 ```
 
-The first `-m` is fast memory, the second slow memory. The verdict line says the
-model fits: the compiler split it into 8 stages and tiled 7 of them, so the plan
-needs 28.22 KiB of fast memory where TFLite Micro's planner places 72 KiB of tensors
-in one arena. The tensors that pass between stages wait in slow memory, 45 KiB of it,
-and moving them costs 109.13 KiB of traffic per inference. The `smallest budget` row
-shows how far the budget can go down: 2.50 KiB fits with the same slow memory, 2.47 KiB
-does not.
+`-m` is the RAM the model may use. The verdict line says the model fits: the compiler
+split it into 12 stages and tiled 11 of them, so the plan needs 47.25 KiB where TFLite
+Micro's planner places 72 KiB of tensors. The runtime works with two buffers. The kernels
+compute in the fast arena, and the tensors that pass between stages wait in the slow
+arena. The compiler picks how the 48 KiB are divided. The `smallest budget` row shows how
+far the budget can go down.
+
+If the board also has a slower memory, such as external PSRAM, give both sizes:
+`-m 32K+1M` keeps the fast arena within 32 KiB and puts the waiting tensors into the
+slower memory.
+
 The `TFLite Micro export` row is for a model that stays on TFLite Micro:
 [`tigris export`](/toolchain/export/) rewrites the file so that TFLite Micro's own
-arena needs 24.69 KiB less.
+arena needs 24.80 KiB less.
 
 When a model does not fit, the verdict names the stages that are too large and why.
 [When a Model Does Not Fit](/guides/model-does-not-fit/) goes through what to change.
@@ -112,38 +117,41 @@ When a model does not fit, the verdict names the stages that are too large and w
 ## Step 3: Trace one run (optional)
 
 ```bash
-tigris analyze vww_96_int8.tflite -m 32K -m 1M --trace
+tigris analyze vww_96_int8.tflite -m 48K --trace
 ```
 
 ```text
-vww_96_int8.tflite   traced on runtime 0.13.0, host reference backend, zero input
-  moved       18.00 KiB written, 91.12 KiB read
-  fast peak   28.22 KiB of 28.22 KiB
+vww_96_int8.tflite   traced on runtime 0.16.3, host reference backend, zero input
+  moved       40.50 KiB written, 122.25 KiB read
+  fast peak   11.25 KiB of 11.25 KiB
 
 stage   kind      tiles        read     written   fast peak   slow used
-    0   chain 7      12   73.12 KiB   18.00 KiB   28.22 KiB   45.00 KiB
-    7   untiled           18.00 KiB         2 B   22.50 KiB   18.03 KiB
+    0   chain 4      24   72.00 KiB    9.00 KiB    8.72 KiB   36.00 KiB
+    4   chain 2       6   12.75 KiB   18.00 KiB    9.75 KiB   27.00 KiB
+    6   chain 2       6   21.75 KiB    4.50 KiB    8.25 KiB   22.50 KiB
+    8   chain 3       4    6.75 KiB    9.00 KiB   10.12 KiB   13.50 KiB
+   11   untiled            9.00 KiB         2 B   11.25 KiB    9.03 KiB
 
-272 events; their bytes equal the runtime's own counters. Host alignment is 32 bytes; a target with less uses at most these bytes.
+488 events; their bytes equal the runtime's own counters. Host alignment is 32 bytes; a target with less uses at most these bytes.
 ```
 
 `--trace` runs the plan once on the runtime bundled with the package, in a fast
-arena of the size the plan states, and reports what it measured: the first seven
-stages run as one chain in 12 tiles whose intermediate results never leave fast
-memory, and the rest runs untiled. Add `-v` for every allocation, load, spill and
+arena of the size the plan states, and reports what it measured: 11 of the 12 stages
+run in four chains, whose intermediate results never leave the fast arena, and the
+rest runs untiled. Add `-v` for every allocation, load, spill and
 kernel call.
 
 ## Step 4: Compile
 
 ```bash
-tigris compile vww_96_int8.tflite -m 32K -m 1M -o vww.tgrs
+tigris compile vww_96_int8.tflite -m 48K -o vww.tgrs
 ```
 
 `compile` prints the same report without the rows that take extra compiles or a
 run (`TFLite Micro export`, `slow traffic`, `smallest budget`) and ends with:
 
 ```text
-wrote vww.tgrs   239.32 KiB
+wrote vww.tgrs   239.44 KiB
 ```
 
 The `.tgrs` plan holds the schedule, the tiling, the quantization and the weights.
@@ -160,9 +168,9 @@ tigris run vww.tgrs --input input.bin --output prediction.bin
 ```
 
 ```text
-vww.tgrs   runtime 0.13.0, bundled, host reference backend
-  fast arena peak   28.22 KiB   measured; plan and workspace excluded
-  slow arena peak   45.00 KiB
+vww.tgrs   runtime 0.16.3, bundled, host reference backend
+  fast arena peak   11.25 KiB   measured; plan and workspace excluded
+  slow arena peak   36.00 KiB
 
 wrote prediction.bin   1x2 int8
 ```
@@ -178,7 +186,7 @@ tigris codegen vww.tgrs --backend cmsis-nn -o vww.c
 ```
 
 ```text
-wrote vww.c   app, cmsis-nn backend, 5.43 KiB, kernels vww_kernels.h
+wrote vww.c   app, cmsis-nn backend, 5.77 KiB, kernels vww_kernels.h
 ```
 
 | Backend | Target |
@@ -199,10 +207,10 @@ On the target:
 1. Add the generated source and the [runtime](https://github.com/raws-labs/tigris-runtime)
    to the firmware project.
 2. Store the plan where the generated harness expects it.
-3. Give it a fast arena of at least the `this plan` figure, which the runtime checks
-   before it runs anything, and a slow arena for the tensors between stages; with
-   external PSRAM, that is where the slow arena goes. A plan for which `compile`
-   prints no `slow memory` row needs no slow arena.
+3. Give it a fast arena and a slow arena of at least the sizes `compile` prints. The
+   runtime checks the fast one before it runs anything. With external PSRAM, that is
+   where the slow arena goes. A plan for which `compile` prints neither a `slow arena`
+   nor a `slow memory` row needs no slow arena; its fast arena is the `this plan` figure.
 4. Fill the input, run, and check the result before reading the output.
 
 The tutorials take this through to a board:

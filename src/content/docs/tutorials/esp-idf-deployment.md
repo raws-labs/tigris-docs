@@ -66,16 +66,16 @@ accelerated kernels are available with no extra flags.
 ### Step 2: Compile your model
 
 ```bash
-tigris compile model.onnx -m 232K -m 8M -o model.tgrs
+tigris compile model.onnx -m 232K+8M -o model.tgrs
 ```
 
 | Flag | Meaning |
 |------|---------|
-| `-m 232K -m 8M` | Memory pools, fast to slow: internal SRAM then PSRAM. The compiler places and tiles tensors across them. |
+| `-m 232K+8M` | Internal SRAM for the fast arena, then PSRAM for the slow arena. The compiler places and tiles tensors across them. |
 | `-o model.tgrs` | Output path for the binary plan. |
 
-PSRAM (the second `-m` tier) is what lets multi-stage models fit. Without it,
-only models whose activations fit a single SRAM arena are supported. See the
+On a board without PSRAM, give one size, `-m 232K`: both arenas then share the
+internal SRAM. See the
 [`compile`](/toolchain/compile/) reference and the
 [Quickstart](/getting-started/quickstart/) for more on budgets.
 
@@ -149,7 +149,7 @@ original float model shows accuracy, not the exact output.
   manager (`pip install -U idf-component-manager`) and confirm the name is
   `raws-labs/tigris-runtime:getting-started`.
 - **Allocation fails or the model will not fit**: confirm PSRAM is enabled and
-  that you passed the second `-m` PSRAM tier at compile time.
+  that the PSRAM size is the second one in `-m` at compile time.
 - **ESP-NN not active**: a project without the `espressif/esp-nn` component falls
   back to the portable kernels. The output is identical but slower.
 

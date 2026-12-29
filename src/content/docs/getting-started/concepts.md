@@ -39,11 +39,13 @@ TiGrIS manages three distinct memory regions:
 | **PSRAM** | Slow | Megabytes | Spill/reload between stages |
 | **Flash** | Read-only | Megabytes | Weights (XIP), plan metadata |
 
-The `-m` flag bounds the fast arena used by the compiler's schedule and tiling
-checks, including any compressed-weight reservation. The application also
-accounts for backend scratch, alignment, and the required slow-buffer capacity.
-Multi-stage models need writable slow storage for intermediate tensors, such as
-PSRAM or another SRAM bank. Pass a second `-m` value to bound that pool.
+The `-m` flag gives the RAM a plan may use. One size, `-m 256K`, is a single RAM: the
+fast arena and the slow arena come out of it, and the compiler picks how to divide it.
+Two sizes, `-m 256K+8M`, are two memories: the first bounds the fast arena, the second
+the slow arena. Compressed weights are part of the fast arena. The application also
+accounts for backend scratch, alignment and the runtime's own data.
+Multi-stage models need the slow arena for the tensors between stages, in PSRAM,
+another SRAM bank or the same SRAM.
 A single-stage model can use SRAM for both its working set and its input and
 output storage.
 

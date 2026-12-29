@@ -18,12 +18,12 @@ The primary working memory for inference. All activation tensors during op execu
 - A normal stage places each tensor at a fixed offset inside its scheduled working set, computed at stage entry from the tensor lifetimes in the plan.
 - Tiled stages and chains bump-allocate: a pointer advances with alignment padding.
 - Reset per stage or per tile iteration.
-- Size set by the `-m` flag (e.g., `-m 256K`).
-- An optional `fast_reserved` prefix at the start of the arena holds decompressed weight blocks and survives arena resets. With `-c lz4` the compiler reserves it out of the `-m` budget and plans activations in the rest.
+- Size picked by the compiler within one `-m` size (`-m 256K`), or set by the first of two (`-m 256K+8M`).
+- An optional `fast_reserved` prefix at the start of the arena holds decompressed weight blocks and survives arena resets. With `-c lz4` the compiler reserves it out of the fast arena and plans activations in the rest.
 
 ### PSRAM (slow buffer)
 
-Inter-stage tensor storage, needed by any multi-stage plan. Usually external PSRAM, present on targets like ESP32-S3 (2-16 MB depending on variant); any other writable RAM region works as well.
+Inter-stage tensor storage, needed by any multi-stage plan. Usually external PSRAM, present on targets like ESP32-S3 (2-16 MB depending on variant); any other writable RAM region works as well, including a part of the same SRAM.
 
 - Persistent across stages. New tensors go into the largest free gap, which includes the space of tensors no later stage reads.
 - Compacted only when no gap holds what the next stage stores: live tensors are then shifted down.
@@ -152,7 +152,7 @@ front.
 
 ## Memory budget sizing
 
-The `-m` flag sets the SRAM activation budget used during compilation; with `-c lz4` it also holds the decompressed weights. Choosing the right budget involves a tradeoff:
+The `-m` flag sets the RAM for the activations, and with `-c lz4` for the decompressed weights. With one size, the fast arena and the slow buffer share it, and the compiler picks the division that costs the least estimated time. With two sizes, the first is the fast arena and the second the slow buffer. Choosing the right budget involves a tradeoff:
 
 | Budget | Stages | Spill traffic | Tiling overhead | Inference speed |
 |---|---|---|---|---|
