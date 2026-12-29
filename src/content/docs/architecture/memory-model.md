@@ -33,10 +33,10 @@ Inter-stage tensor storage, needed by any multi-stage plan. Usually external PSR
 
 ### Flash (read-only, XIP)
 
-The runtime reads uncompressed weights directly from the loaded plan buffer. Placing that buffer in memory-mapped flash keeps weights out of RAM. `--xip` marks that deployment choice; it does not map flash or change the runtime's zero-copy weight access. Compressed stage weight blocks are decompressed into the fast arena as each stage runs.
+The runtime reads uncompressed weights directly from the loaded plan buffer. Placing that buffer in memory-mapped flash keeps weights out of RAM. Compressed stage weight blocks are decompressed into the fast arena as each stage runs.
 
 ```bash
-tigris compile model.onnx -m 256K -f 4M --xip -o model.tgrs
+tigris compile model.onnx -m 256K -f 4M -o model.tgrs
 ```
 
 The `-f` flag validates that the compiled plan (weights + metadata) fits within the flash budget.

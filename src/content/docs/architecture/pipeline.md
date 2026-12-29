@@ -163,5 +163,5 @@ The final stage serializes the execution plan to the `.tgrs` binary format:
 4. **Binary write.** Op descriptors, tensor metadata, tiling parameters, and weight blobs are written to the `.tgrs` file. `tigris compile` first loads the plan with the bundled runtime's loader, when the installation has one, and writes no file when the loader refuses it.
 
 ```bash
-tigris compile model.onnx -m 256K -f 4M --xip -o model.tgrs
+tigris compile model.onnx -m 256K -f 4M -o model.tgrs
 ```
