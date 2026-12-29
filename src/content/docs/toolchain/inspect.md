@@ -179,7 +179,7 @@ memory
   slow arena    192.00 KiB
   fast + slow   256.00 KiB   RAM when one SRAM holds both arenas
   unscheduled   384.00 KiB
-  weights         3.09 MiB   read in place (XIP), uncompressed
+  weights         3.09 MiB   read in place, uncompressed
 
 runtime build   default limits suffice
 ```

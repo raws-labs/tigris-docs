@@ -1,6 +1,6 @@
 ---
 title: "tigris compile"
-description: "Use tigris compile to turn an ONNX, TFLite or PyTorch model into a binary .tgrs execution plan for a memory budget, with optional flash check, weight compression and execute-in-place."
+description: "Use tigris compile to turn an ONNX, TFLite or PyTorch model into a binary .tgrs execution plan for a memory budget, with optional flash check and weight compression."
 sidebar:
   order: 220
 ---
@@ -13,7 +13,7 @@ writes the plan only if the model fits every budget given.
 ## Usage
 
 ```bash
-tigris compile MODEL -m FAST [-m SLOW] [-f FLASH] [-c lz4] [--xip] [-o PLAN]
+tigris compile MODEL -m FAST [-m SLOW] [-f FLASH] [-c lz4] [-o PLAN]
 ```
 
 ## Options
@@ -25,7 +25,6 @@ tigris compile MODEL -m FAST [-m SLOW] [-f FLASH] [-c lz4] [--xip] [-o PLAN]
 | `-o`, `--output` | path | Plan to write; defaults to `MODEL.tgrs` |
 | `-f`, `--flash` | size | Flash for the plan; no plan is written when it is larger |
 | `-c`, `--compress` | `none`, `lz4` | Compress weights per stage (default `none`) |
-| `--xip` | flag | Mark an execute-in-place deployment, with the plan placed in flash; see [Execute in place](#execute-in-place) |
 | `--input-shape` | `NAME:1x3x224x224`, repeatable | Shape for an input the model leaves open; an open dimension is otherwise bound to 1 |
 | `--keep-names` | flag | Keep every operator and tensor name in the plan for `inspect`; by default the plan names only the model, its inputs and its outputs |
 | `--int8-io` | flag | Hand over model inputs and read back outputs in the plan's int8 encoding; the application quantizes and dequantizes. See [Model interface](#model-interface) |
@@ -197,12 +196,10 @@ either option need runtime v0.16.1 or later; older runtimes refuse them.
 
 ## Execute in place
 
-`--xip` marks an execute-in-place deployment. The runtime reads uncompressed
-weights directly from the loaded plan buffer; the application must place that
-buffer in memory-mapped flash to keep the weights out of RAM. The flag does not
-map flash or select a weight-copying path. Flash reads are slower than SRAM reads; how much that costs depends
-on the device's flash cache and the model's access pattern. `--xip` does not
-change the schedule or the plan's size.
+The runtime reads uncompressed weights directly from the loaded plan buffer.
+Place that buffer in memory-mapped flash and the weights stay out of RAM; no
+compile option is needed. Flash reads are slower than SRAM reads; how much that
+costs depends on the device's flash cache and the model's access pattern.
 
 ## Weight compression
 
@@ -229,7 +226,7 @@ outgrows the budget and no plan is written.
 On-chip SRAM next to external PSRAM, weights read in place from a 4 MiB flash:
 
 ```bash
-tigris compile model.tflite -m 232K -m 6M -f 4M --xip -o model.tgrs
+tigris compile model.tflite -m 232K -m 6M -f 4M -o model.tgrs
 ```
 
 A single fast pool, for a model that fits in one stage:

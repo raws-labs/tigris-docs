@@ -77,7 +77,7 @@ For implementation details and formulas, see [Tiling](/architecture/tiling/).
 
 ## XIP (Execute in Place)
 
-`--xip` marks weights for execute-in-place deployment. The runtime reads uncompressed weights from the loaded plan buffer, so placing that buffer in memory-mapped flash keeps the weights out of SRAM. The flag does not map flash or copy weights; the application owns plan placement. Compressed weights are decompressed into the fast arena as each stage runs.
+The runtime reads uncompressed weights from the loaded plan buffer, so placing that buffer in memory-mapped flash keeps the weights out of SRAM. The application decides where the plan lies; no compile option is needed. Compressed weights are decompressed into the fast arena as each stage runs.
 
 This is critical for larger models whose weights alone would exceed the SRAM budget. With XIP, SRAM is reserved exclusively for activations and scratch buffers.
 

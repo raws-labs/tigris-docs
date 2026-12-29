@@ -130,7 +130,7 @@ place of TensorFlow Lite Micro or ExecuTorch in the firmware, and it can split m
 the model:
 
 ```bash
-tigris compile person_detect.tflite -m 32K+150K --xip --allow-input-overwrite -o person_detect.tgrs
+tigris compile person_detect.tflite -m 32K+150K --allow-input-overwrite -o person_detect.tgrs
 ```
 
 ```text
@@ -222,5 +222,5 @@ the activations without splitting, and the smallest fast arena TiGrIS can compil
 - **Take another network.** One designed for small devices, such as MCUNet, may fit as it
   is. `tigris export` can still make it smaller.
 
-Two options that sound as if they help do not: `--xip` only says that the weights stay in
-flash, and `-c lz4` makes the plan smaller but unpacks the weights in the fast arena.
+`-c lz4` sounds as if it helps and does not: it makes the plan smaller but unpacks the
+weights in the fast arena.
