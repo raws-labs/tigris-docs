@@ -56,17 +56,17 @@ tigris export person_detect.tflite
 
 ```text
 person_detect.tflite   72 operators
-operators 5-12 computed in 10 row bands, +8.75% MACs; 4 PAD operators folded into convolutions; 172 operators after export
+operators 5-12 computed in 10 row bands, +8.75% MACs; 4 PAD operators folded into convolutions; 171 operators after export
 
 TFLite Micro arena, reference kernels on arm-none-eabi
   head            294.36 KiB   1.16 MiB before
-  persistent      +25.64 KiB
-  total change   -866.55 KiB
+  persistent      +25.52 KiB
+  total change   -866.67 KiB
 
-wrote person_detect_export.tflite   425.11 KiB
+wrote person_detect_export.tflite   424.83 KiB
 ```
 
-On the Pico 2 W the written model runs in 381,124 bytes of arena
+On the Pico 2 W the written model runs in 381 KB of arena
 ([recording](https://siliconrig.dev/record/rec_980f56b12d4324fae5906bd3)).
 
 Export rewrites int8 models, and it saves memory around convolutions with a stride and

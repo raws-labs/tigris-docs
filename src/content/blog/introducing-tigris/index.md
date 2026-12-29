@@ -23,12 +23,12 @@ TiGrIS has three components that form a pipeline from trained model to inference
 A Python CLI that ingests a model, analyzes its memory profile, compiles it into an execution plan, and optionally generates backend-specific C source. Currently imports from ONNX, but the compiler operates on an internal graph intermediate representation (IR). The ingestion frontend is a thin layer, making it straightforward to add importers for other formats (TFLite, PyTorch ExportedProgram, etc.) as needed.
 
 ```bash
-tigris analyze model.onnx -m 256K -f 4M
-tigris compile model.onnx -m 128K -f 4M --xip -o model.tgrs
+tigris analyze model.onnx -m 256K+4M -f 4M
+tigris compile model.onnx -m 128K+4M -f 4M -o model.tgrs
 tigris codegen model.tgrs --backend esp-nn -o model.c
 ```
 
-`-m` sets the SRAM budget the compiler must respect. `-f` sets the flash budget for validation. `--xip` (execute in place) tells the compiler that model weights will be read directly from flash at runtime via memory-mapped I/O instead of copying them into RAM. This is the normal mode for embedded deployment, where weights are too large for SRAM but sit comfortably in flash.
+`-m` sets the memory budget the compiler must respect. `-m 256K` is one RAM for everything; `-m 256K+4M` is 256 KB of fast memory and 4 MB of slow memory. `-f` sets the flash budget for validation. The runtime reads the weights directly from flash via memory-mapped I/O instead of copying them into RAM (execute in place, XIP). This suits embedded devices, where weights are too large for SRAM but sit comfortably in flash.
 
 `codegen` takes a compiled `.tgrs` plan and emits a standalone C file that runs inference. `--backend` selects which kernel implementations to use: `reference` (portable C), `esp-nn` (Espressif's SIMD-optimized kernels for ESP32), or `cmsis-nn` (Arm's optimized kernels). The same plan for different kernels, so you can pick the backend that matches your target hardware.
 
@@ -63,11 +63,11 @@ The same plan can run with a backend selected for the target build. The backend 
 
 Most embedded devices don't have just one kind of memory. They have a hierarchy with wildly different speeds and sizes. TiGrIS can be made aware of this hierarchy and therefore plan for it at compile time.
 
-**SRAM** is the fast, scarce resource. On a typical Cortex-M or ESP32, you get 256–512KB. This is where activations and scratch buffers live during inference. The `-m` flag sets this budget, and the compiler guarantees it won't be exceeded.
+**SRAM** is the fast, scarce resource. On a typical Cortex-M or ESP32, you get 256–512KB. This is where activations and scratch buffers live during inference. The first size of the `-m` flag sets this budget, and the compiler guarantees it won't be exceeded.
 
-**PSRAM** (or any slower external RAM) is required for multi-stage models, meaning any model whose activations exceed the SRAM budget. An ESP32-S3 ships with 2-16 MB depending on variant. It's 5-10x slower than SRAM, but much larger. Intermediate tensors spill from SRAM to PSRAM between stages, and the compiler schedules cold tensors there when they aren't on the hot path. You specify it as a second `-m` flag: `-m 256K -m 4M` means 256KB fast + 4MB slow. The compiler decides what goes where. Tensors accessed frequently or by SIMD kernels stay in SRAM, while larger tensors that can tolerate the latency get placed in PSRAM. Models that fit in a single stage can run without PSRAM.
+**PSRAM** (or any slower external RAM) is required for multi-stage models, meaning any model whose activations exceed the SRAM budget. An ESP32-S3 ships with 2-16 MB depending on variant. It's 5-10x slower than SRAM, but much larger. Intermediate tensors spill from SRAM to PSRAM between stages, and the compiler schedules cold tensors there when they aren't on the hot path. You specify it as the second size: `-m 256K+4M` means 256KB fast + 4MB slow. With one size, `-m 256K`, everything shares the SRAM. The compiler decides what goes where. Tensors accessed frequently or by SIMD kernels stay in SRAM, while larger tensors that can tolerate the latency get placed in PSRAM. Models that fit in a single stage can run without PSRAM.
 
-**Flash** stores model weights. With `--xip` weights are read directly from flash via memory-mapped I/O at inference time and are never copied into RAM. This is critical because weights are often the largest part of the model. A DS-CNN's weights are ~80KB, but a MobileNetV2 has several megabytes. Without XIP, those weights would eat your entire SRAM budget before activations even enter the picture. The `-f` flag sets the flash budget so the compiler can validate that the model actually fits on your target's storage.
+**Flash** stores model weights. Weights are read directly from flash via memory-mapped I/O at inference time and are never copied into RAM. This is critical because weights are often the largest part of the model. A DS-CNN's weights are ~80KB, but a MobileNetV2 has several megabytes. Without XIP, those weights would eat your entire SRAM budget before activations even enter the picture. The `-f` flag sets the flash budget so the compiler can validate that the model actually fits on your target's storage.
 
 The compiler's memory planner sees all three tiers. When it runs USMP (Unified Static Memory Planning), it packs tensor lifetimes into the SRAM arena first, spills to PSRAM when necessary, and maps weights to flash. The resulting plan bakes in every address and every transfer. The runtime doesn't make placement decisions.
 
@@ -169,7 +169,7 @@ TiGrIS is open source under Apache 2.0.
 
 ```bash
 $ pip install tigris-ml
-$ tigris analyze mobilenetv2.onnx -m 256K -f 16M
+$ tigris analyze mobilenetv2.onnx -m 256K+8M -f 16M
 ╭──────────────────────── TiGrIS - mobilenetv2 ────────────────────────╮
 │ Operators            65                                              │
 │ Tensors              248 (66 activations)                            │

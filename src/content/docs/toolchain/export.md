@@ -401,19 +401,19 @@ tigris export vww_96_int8.tflite
 
 ```text
 vww_96_int8.tflite   31 operators
-operators 2-3 computed in 4 row bands, +0.25% MACs; 46 operators after export
+operators 2-3 computed in 4 row bands, +0.25% MACs; 45 operators after export
 
 TFLite Micro arena, reference kernels on arm-none-eabi
   head            45.00 KiB   72.00 KiB before
-  persistent      +2.31 KiB
-  total change   -24.69 KiB
+  persistent      +2.20 KiB
+  total change   -24.80 KiB
 
-wrote vww_96_int8_export.tflite   328.75 KiB
+wrote vww_96_int8_export.tflite   328.56 KiB
 ```
 
 The second line says what changed: operators 2 and 3 of the input now run in 4
 row bands, which adds 0.25% to the model's multiply-accumulates, and the written
-model has 46 operators. When PAD operators were folded, the line says how many.
+model has 45 operators. When PAD operators were folded, the line says how many.
 
 | Row | Meaning |
 |---|---|
@@ -436,14 +436,14 @@ model such a run holds the largest activations. Each band:
 
 1. takes the input rows it reads with `SLICE`, including the overlap its kernels
    need;
-2. adds the padding the original operator applied at that band's edges with
-   `PAD`, or `PADV2` in front of a max pool;
-3. runs copies of the operators with `VALID` padding, which share the original
-   weights.
+2. adds the padding the original operator applied at that band's edges: in the
+   convolution itself where that equals `SAME` padding, otherwise with `PAD`, or
+   `PADV2` in front of a max pool;
+3. runs copies of the operators, which share the original weights.
 
 A `CONCATENATION` joins the band outputs into the original output tensor. The
 run's intermediate tensors now exist one band at a time, so the arena's peak goes
-down; the file grows only by the added operators, from 325.48 KiB to 328.75 KiB
+down; the file grows only by the added operators, from 325.48 KiB to 328.56 KiB
 in the example. The written model computes the same outputs as the input, bit for
 bit: each band runs the same int8 kernels with the same quantization on the rows
 it needs.
@@ -508,8 +508,8 @@ a pointer and the size of an enum. `--target` names the C ABI:
 | `lp64` | 8 bytes | 4 bytes | 64-bit host builds |
 
 The head is the same on every target. The persistent growth, and so the total,
-differs: on `lp64` the example grows by 3.17 KiB, for a total change of
--23.83 KiB. Export can pick a different run or band count for another target.
+differs: on `lp64` the example grows by 3.00 KiB, for a total change of
+-24.00 KiB. Export can pick a different run or band count for another target.
 
 ### On a device
 
@@ -528,7 +528,7 @@ and reports it as a memory row, without writing a file:
 
 ```text
   TFLite Micro arena     72.00 KiB   its planner and reduction scratch; persistent allocations and other kernel scratch excluded
-  TFLite Micro export   -24.69 KiB   head 72.00 KiB -> 45.00 KiB, persistent +2.31 KiB, +0.25% MACs, reference kernels on arm-none-eabi
+  TFLite Micro export   -24.80 KiB   head 72.00 KiB -> 45.00 KiB, persistent +2.20 KiB, +0.25% MACs, reference kernels on arm-none-eabi
 ```
 
 When export would write nothing, the row reads `none` and the reason, followed by

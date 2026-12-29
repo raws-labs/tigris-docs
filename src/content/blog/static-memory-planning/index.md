@@ -128,7 +128,7 @@ The compiler's modeled activation requirement is known before firmware is
 flashed. For MobileNetV1 (α = 1.0, 128×128 input, int8), condensed:
 
 ```bash
-$ tigris analyze mobilenet_v1_i8.onnx -m 256K -f 16M
+$ tigris analyze mobilenet_v1_i8.onnx -m 256K+8M -f 16M
 
 Operators            30
 Tensors              114 (31 activations)

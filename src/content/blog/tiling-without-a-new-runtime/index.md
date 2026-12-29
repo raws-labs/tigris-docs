@@ -21,7 +21,7 @@ TiGrIS started as a compiler for its own runtime: it tiles a model, and a small 
 
 ## Where the peak comes from
 
-`tigris analyze` reads the model and reports what TFLM's planner will need. For the MobileNetV2 with a 480 KiB budget (`tigris analyze mbv2.tflite -m 480K -v`), the relevant lines are:
+`tigris analyze` reads the model and reports what TFLM's planner will need. For the MobileNetV2 with a 480 KiB budget (`tigris analyze mbv2.tflite -m 480K+8M -v`), the relevant lines are:
 
 ```
 memory

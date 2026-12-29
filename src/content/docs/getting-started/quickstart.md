@@ -121,7 +121,7 @@ tigris analyze vww_96_int8.tflite -m 48K --trace
 ```
 
 ```text
-vww_96_int8.tflite   traced on runtime 0.16.3, host reference backend, zero input
+vww_96_int8.tflite   traced on runtime 0.17.0, host reference backend, zero input
   moved       40.50 KiB written, 122.25 KiB read
   fast peak   11.25 KiB of 11.25 KiB
 
@@ -168,7 +168,7 @@ tigris run vww.tgrs --input input.bin --output prediction.bin
 ```
 
 ```text
-vww.tgrs   runtime 0.16.3, bundled, host reference backend
+vww.tgrs   runtime 0.17.0, bundled, host reference backend
   fast arena peak   11.25 KiB   measured; plan and workspace excluded
   slow arena peak   36.00 KiB
 
