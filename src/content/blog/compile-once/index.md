@@ -68,7 +68,7 @@ The vendor kernels matter. On the M7, CMSIS-NN is 7.4x faster than the portable 
 
 The same plan produces the same bytes on every board, but the boards do not have the same path to their own weights. On the RP2350 the dense autoencoder takes 35.0 ms, against 1.19 ms on the H753 and 4.98 ms on the F446. Its roughly 265 KB of weights are read once per inference with almost no reuse, and on the Pico 2 W those reads come through external QSPI flash over execute-in-place, so the workload is bandwidth-bound rather than compute-bound. The convolutional models reuse weights across spatial positions and are affected far less.
 
-This is the honest boundary of a portability claim. One plan, one set of outputs, and the memory hierarchy of the board underneath is still visible in the latency. It is why a portability result has to be measured on the hardware in question rather than argued from the source. The compile-time `--xip` flag exists for exactly this trade: weights stay in flash and are read in place, at the cost of that flash bandwidth.
+This is the honest boundary of a portability claim. One plan, one set of outputs, and the memory hierarchy of the board underneath is still visible in the latency. It is why a portability result has to be measured on the hardware in question rather than argued from the source. Reading weights in place is a trade: they stay in flash and take no RAM, at the cost of that flash bandwidth.
 
 ## How the comparison was controlled
 
