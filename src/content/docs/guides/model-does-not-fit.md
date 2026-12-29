@@ -130,50 +130,45 @@ place of TensorFlow Lite Micro or ExecuTorch in the firmware, and it can split m
 the model:
 
 ```bash
-tigris compile person_detect.tflite -m 32K+150K --allow-input-overwrite -o person_detect.tgrs
+tigris compile person_detect.tflite -m 256K --allow-input-overwrite -o person_detect.tgrs
 ```
 
 ```text
-fits 32.00 KiB fast memory, 39 stages, 30 tiled
+fits 256.00 KiB, 13 stages, 12 tiled
 
 memory
   ...
   unscheduled          735.00 KiB
-  this plan             31.50 KiB   512 B headroom
-  slow memory          147.88 KiB   budget 150.00 KiB
-  fast + slow          179.38 KiB   RAM when one SRAM holds both arenas
+  this plan            249.16 KiB   6.84 KiB headroom, without the runtime's own data
+  fast arena           101.28 KiB
+  slow arena           147.88 KiB
 ```
 
-`unscheduled` is what the activations need without any splitting. The RAM on the board is
-`fast + slow` plus the runtime's records and the kernels' scratch memory. The
+`unscheduled` is what the activations need without any splitting. On the board, the
+runtime's records and the kernels' scratch memory come on top of `this plan`. The
 [Cortex-M tutorial](/tutorials/cortex-m-deployment/) and the
 [ESP-IDF tutorial](/tutorials/esp-idf-deployment/) build the firmware.
 
-### Pick the budgets
+### Pick the budget
 
-The first `-m` figure is the fast arena, where the kernels compute. Tensors that wait for
-a later stage go to slow memory, which the second figure limits.
+**With one SRAM**, `-m` is the part of it the model may use. The compiler divides it into
+the fast arena, where the kernels compute, and the slow arena, where tensors wait for a
+later stage. Give it what the firmware can spare: with more RAM, less is recomputed and
+copied. The person detector with `--allow-input-overwrite`:
 
-**With external RAM**, slow memory goes there. Give the fast arena as much internal SRAM as you
-can spare: a larger one means fewer stages and less traffic to the external RAM.
+| `-m` | This plan | Fast arena | Slow arena | Stages |
+|---|---|---|---|---|
+| 192K | 189.12 KiB | 41.25 KiB | 147.88 KiB | 21 |
+| 256K | 249.16 KiB | 101.28 KiB | 147.88 KiB | 13 |
 
-**With one SRAM**, both come out of the same memory, and `fast + slow` has to fit. Try a few
-sizes and keep the smallest total. The person detector with `--allow-input-overwrite`:
+The smallest plan needs 168.88 KiB.
 
-| `-m` | This plan | Slow memory | Fast + slow |
-|---|---|---|---|
-| 16K | 16.00 KiB | 735.00 KiB | 751.00 KiB |
-| 24K | 23.94 KiB | 245.00 KiB | 268.94 KiB |
-| 32K | 31.50 KiB | 147.88 KiB | 179.38 KiB |
-| 64K | 62.78 KiB | 147.88 KiB | 210.66 KiB |
-| 128K | 126.22 KiB | 147.88 KiB | 274.09 KiB |
-| 256K | 245.00 KiB | 147.00 KiB | 392.00 KiB |
-
-A budget that is too small costs memory: at 16K the model falls into so many stages that
-the waiting tensors fill the slow memory.
+**With external RAM**, give both sizes, for example `-m 256K+8M`. The first is the internal
+SRAM for the fast arena, the second the external RAM for the slow arena. A larger fast
+arena means fewer stages and less traffic to the external RAM.
 
 `--allow-input-overwrite` reuses the input's memory once it has been read. Without it, the
-plan at 32K needs 276.66 KiB. `--stream-input` takes the input row by row; see
+smallest plan needs 209.78 KiB. `--stream-input` takes the input row by row; see
 [Memory of the model input](/toolchain/compile/#memory-of-the-model-input).
 
 ### When no plan is written
@@ -181,21 +176,28 @@ plan at 32K needs 276.66 KiB. `--stream-input` takes the input row by row; see
 `compile` names what is too small:
 
 ```text
+does not fit 100.00 KiB: the smallest plan found needs 168.88 KiB
+  if the board also has a slower memory, give both sizes, e.g. -m 100K+8M
+```
+
+The smallest plan the compiler finds needs 168.88 KiB of RAM for the activations. With
+two sizes, the message says which of the two is too small:
+
+```text
 does not fit 32.00 KiB fast memory: 3 stages exceed it
   stage 51   37.50 KiB   smallest 2D tile
 ```
 
-The fast arena is smaller than the smallest piece of a layer, here in a float32 MobileNetV2. The `smallest budget` row of
-[`tigris analyze`](/toolchain/analyze/) gives the least that works.
+The fast arena is smaller than the smallest piece of a layer, here in a float32 MobileNetV2.
 
 ```text
 fits 32.00 KiB fast memory, 39 stages, 30 tiled; slow memory 147.88 KiB needed, 100.00 KiB given
 ```
 
-The second `-m` figure is too small.
+The slow arena is too small.
 
 ```text
-  flash budget   256.00 KiB   exceeds it by 41.19 KiB
+  flash budget   256.00 KiB   exceeds it by 39.79 KiB
 ```
 
 The plan is larger than `-f`. Most of a plan is weights, so splitting the work does not
@@ -204,19 +206,18 @@ help. Quantize the model or take one with fewer weights.
 ## Change the model
 
 These help on every runtime. The figures are for MobileNetV2 from the ONNX model zoo:
-the activations without splitting, and the smallest fast arena TiGrIS can compile it for.
+the activations without splitting, and the smallest RAM TiGrIS finds a plan for.
 
 | Variant | Unscheduled | Smallest budget |
 |---|---|---|
-| float32, 224x224 | 5.74 MiB | 37.50 KiB |
-| float32, 128x128 | 1.88 MiB | 37.50 KiB |
-| int8, 224x224 | 1.44 MiB | 9.38 KiB |
-| int8, 128x128 | 480.00 KiB | 9.38 KiB |
+| float32, 224x224 | 5.74 MiB | 1.17 MiB |
+| float32, 128x128 | 1.88 MiB | 467.50 KiB |
+| int8, 224x224 | 1.44 MiB | 299.03 KiB |
+| int8, 128x128 | 480.00 KiB | 116.88 KiB |
 
 - **[Quantize to int8](/guides/quantizing-to-int8/).** Activations and weights shrink to
   about a quarter.
-- **Lower the input resolution.** Activations shrink with the picture, weights do not. The
-  smallest budget stays, because it depends on the channels of the widest layer.
+- **Lower the input resolution.** Activations shrink with the picture, weights do not.
   `--input-shape input:1x3x128x128` shows the effect on an ONNX model before you retrain.
 - **Use fewer channels.** This lowers everything, and the model has to be trained again.
 - **Take another network.** One designed for small devices, such as MCUNet, may fit as it

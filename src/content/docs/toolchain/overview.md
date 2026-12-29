@@ -26,9 +26,9 @@ From a TFLite or ONNX file to C source, with a check on the host in between:
 
 ```bash
 tigris inspect model.tflite                        # interface, operators, does it convert
-tigris analyze model.tflite -m 32K -m 1M           # verdict, memory, budgets that also fit
-tigris analyze model.tflite -m 32K -m 1M --trace   # every load and spill, measured
-tigris compile model.tflite -m 32K -m 1M -o model.tgrs
+tigris analyze model.tflite -m 64K                 # verdict, memory, smallest budget
+tigris analyze model.tflite -m 64K --trace         # every load and spill, measured
+tigris compile model.tflite -m 64K -o model.tgrs
 tigris run model.tgrs --input input.bin --output prediction.bin
 tigris codegen model.tgrs --backend cmsis-nn -o model.c
 ```
@@ -53,11 +53,11 @@ The default output of every command is a short report. Flags add to it:
 For example, `analyze` goes from a verdict to a full account of one inference:
 
 ```bash
-tigris analyze model.tflite -m 32K            # fits or not, and why
-tigris analyze model.tflite -m 32K -v         # plus one row per stage
-tigris analyze model.tflite -m 32K --trace    # per-stage traffic and peaks, measured
-tigris analyze model.tflite -m 32K --trace -v # every allocation, load, spill and kernel call
-tigris analyze model.tflite -m 32K --json     # all of it for a script
+tigris analyze model.tflite -m 64K            # fits or not, and why
+tigris analyze model.tflite -m 64K -v         # plus one row per stage
+tigris analyze model.tflite -m 64K --trace    # per-stage traffic and peaks, measured
+tigris analyze model.tflite -m 64K --trace -v # every allocation, load, spill and kernel call
+tigris analyze model.tflite -m 64K --json     # all of it for a script
 ```
 
 ## Memory budgets
@@ -66,9 +66,8 @@ tigris analyze model.tflite -m 32K --json     # all of it for a script
 
 | Flag | Meaning |
 |---|---|
-| `-m SIZE` | Fast memory for activations, usually on-chip SRAM. The compiler partitions and tiles the model until every stage fits it. |
-| `-m SIZE` again | Slow memory, such as PSRAM or another writable RAM region. Tensors that cross a stage boundary wait there. Without it, `analyze` reports what slow memory the plan needs and does not check it. |
-| `-m FAST+SLOW` | Both in one flag: `-m 256K+8M` is `-m 256K -m 8M`. |
+| `-m SIZE` | The RAM for the model's activations. The compiler partitions and tiles the model until it fits, and picks how the RAM is divided into the fast arena, where the kernels compute, and the slow arena, where tensors wait for a later stage. |
+| `-m FAST+SLOW` | Two memories, for a board that has a slower one such as PSRAM: `-m 256K+8M` bounds the fast arena to 256 KiB and the slow arena to 8 MiB. `-m 256K -m 8M` means the same. |
 | `-f SIZE` | Flash for the plan. `analyze` reports whether the plan fits; `compile` writes nothing when it does not. |
 
 Sizes are bytes, with optional `K` or `M` suffixes (binary, case-insensitive):
@@ -78,8 +77,11 @@ Sizes are bytes, with optional `K` or `M` suffixes (binary, case-insensitive):
 open, such as a free batch dimension. Without it, an open dimension is bound to 1
 and a warning says so.
 
-In `tigris zoo`, `-m` and `-f` mean something else: they filter the catalog for
-plans whose fast arena, slow arena and size stay within those numbers.
+The runtime's own data, the kernels' scratch memory, the stack and the application come on
+top of `-m`. [Runtime Integration](/runtime/integration/) sizes them.
+
+In `tigris zoo`, `-m` and `-f` filter the catalog for plans that stay within those
+numbers.
 
 ## Files
 
@@ -104,7 +106,7 @@ A `.pt2` archive is read through `torch.onnx.export` and needs `torch` and
 - `compile` exits with status 1 and writes no file when the plan does not fit a
   budget it was given. With `-m`, `analyze` exits with 1 exactly when `compile`
   with the same options would write no plan, and 0 otherwise; without `-m`, it exits
-  with 1 when `compile` would write no plan at any fast budget. A file that
+  with 1 when `compile` would write no plan at any budget. A file that
   cannot be read exits with 1, a wrong flag or a missing file with 2. `export`
   exits with 1 when it refuses a model, and the error names the reason; it exits
   with 3 when `--require-gain` finds no saving or a limit it was given is not

@@ -96,26 +96,27 @@ that order, 1x3x224x224. The plan stores it channels-last, 1x224x224x3, as
 ## Compile with `--int8-io`
 
 ```bash
-tigris analyze mobilenet_v2.int8.onnx --int8-io -m 256K
-tigris compile mobilenet_v2.int8.onnx --int8-io -m 256K -o mobilenet_v2.tgrs
+tigris analyze mobilenet_v2.int8.onnx --int8-io -m 512K
+tigris compile mobilenet_v2.int8.onnx --int8-io -m 512K -o mobilenet_v2.tgrs
 ```
 
 ```text
 mobilenet_v2.int8.onnx   int8, 65 operators
-  input    x                          1x3x224x224 int8 at scale 0.0311183, zero point -1
-  output   dequantize_per_tensor_78   1x1000 int8 at scale 0.0586708, zero point 6
-fits 256.00 KiB fast memory, 17 stages, 15 tiled
+  input    x                          1x3x224x224 int8 at scale 0.0309366, zero point -1
+  output   dequantize_per_tensor_78   1x1000 int8 at scale 0.0582096, zero point 3
+fits 512.00 KiB, 21 stages, 19 tiled
 
 memory
   unscheduled         1.44 MiB
   largest tensor      1.15 MiB   1x96x112x112
-  this plan         247.62 KiB   8.38 KiB headroom
-  slow memory       343.00 KiB
-  slow traffic        1.84 MiB   per inference: 784.98 KiB written, 1.08 MiB read
-  smallest budget     9.38 KiB   9.34 KiB does not fit
+  this plan         496.12 KiB   15.88 KiB headroom, without the runtime's own data
+  fast arena        275.62 KiB
+  slow arena        220.50 KiB
+  slow traffic      830.26 KiB   per inference: 245.98 KiB written, 584.28 KiB read
+  smallest budget   299.03 KiB
 
 flash
-  plan   3.52 MiB   weights 3.38 MiB, overhead 141.69 KiB
+  plan   3.52 MiB   weights 3.38 MiB, overhead 141.72 KiB
 ```
 
 The quantized program starts with a quantize and ends with a dequantize, so the
@@ -139,7 +140,7 @@ torch.export.save(export(graph, example), "mobilenet_v2.pt2")
 ```
 
 ```bash
-tigris compile mobilenet_v2.pt2 --int8-io -m 256K -o mobilenet_v2.tgrs
+tigris compile mobilenet_v2.pt2 --int8-io -m 512K -o mobilenet_v2.tgrs
 ```
 
 For a `.pt2`, `analyze` and `compile` add the
@@ -153,8 +154,8 @@ Compare on int8 inputs, so that every reference starts from the same values.
 The reference is ExecuTorch's Cortex-M lowering of the same converted program,
 run on the host implementations of its operators. These perform CMSIS-NN's
 integer requantization, as the TiGrIS int8 kernels do. On 20 random int8 inputs
-per model, each plan compiled untiled and at the smallest budget `analyze`
-reports:
+per model, each plan compiled untiled and at the smallest fast budget `analyze`
+reports with a slow memory beside it:
 
 | Model | Weights | Smallest budget | Plan against the ExecuTorch program, CMSIS-NN pooling | Plan against the converted PT2E model |
 |---|---|---|---|---|
@@ -274,9 +275,9 @@ firmware's arenas were sized to.
 
 | Model | ExecuTorch as lowered | ExecuTorch after `tigris export` | TiGrIS runtime |
 |---|---|---|---|
-| DS-CNN | 16,000 B | 12,160 B, 1.32x less | 16,256 B at `-m 16K` |
-| ResNet-8 | 49,728 B | 24,192 B, 2.06x less | 51,456 B at `-m 48K` |
-| MobileNetV2 0.35, 96x96 | 138,240 B | 38,400 B, 3.60x less | 56,192 B at `-m 20K`: 23,936 B fast, 32,256 B slow |
+| DS-CNN | 16,000 B | 12,160 B, 1.32x less | 16,256 B at `-m 16K+8M` |
+| ResNet-8 | 49,728 B | 24,192 B, 2.06x less | 51,456 B at `-m 48K+8M` |
+| MobileNetV2 0.35, 96x96 | 138,240 B | 38,400 B, 3.60x less | 56,192 B at `-m 20K+8M`: 23,936 B fast, 32,256 B slow |
 
 Runtime bookkeeping, what each runtime keeps besides the model memory. For
 ExecuTorch, the method allocator (measured on the device, equal to the program

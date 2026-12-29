@@ -30,7 +30,7 @@ resources stay unconstrained.
 | `--runtime` | A runtime release the build must be compatible with, e.g. `0.11.4` |
 | `--backend` | Kernel backend, e.g. `reference` |
 | `--quantization`, `--quant` | Weight and activation precision, e.g. `float32` |
-| `-m`, `--mem` | Maximum fast arena; repeat for the slow arena |
+| `-m`, `--mem` | Maximum RAM for both arenas together, e.g. `64K`; `64K+8M` for a fast and a slow memory |
 | `-f`, `--flash` | Maximum plan size |
 
 `-m` and `-f` bound the plan's own arenas and size, not total application RAM or

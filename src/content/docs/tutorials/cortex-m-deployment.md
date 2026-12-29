@@ -77,12 +77,11 @@ Produce a binary plan sized to the board's SRAM:
 tigris compile model.onnx -m 128K -o model.tgrs
 ```
 
-The `-m` budget is the fast (SRAM) pool, and it must fit the board's usable
-SRAM. The arena the firmware provides can be smaller than the budget: the plan
-states the fast memory it uses (the `this plan` figure), and the CMSIS-NN fast
-arena needs that plus the adapter's scratch, the figure
-`tigris_cmsis_nn_fast_arena_required()` returns. The H753 has ample SRAM; on a
-smaller part, lower the budget until the plan fits. See the [`compile`](/toolchain/compile/)
+The `-m` budget is the SRAM both arenas share. Leave room for the CMSIS-NN scratch and
+the firmware's own data and stack. `compile` prints how it divided the budget: size the
+slow arena to the `slow arena` figure, and the fast arena to the `fast arena` figure plus
+the adapter's scratch, which `tigris_cmsis_nn_fast_arena_required()` returns. Without
+those two rows, the plan needs only a fast arena, of the `this plan` figure. See the [`compile`](/toolchain/compile/)
 reference for the full flag set and [Operator and Backend
 Support](/runtime/operator-support/) for what the
 CMSIS-NN backend accelerates.
@@ -158,9 +157,8 @@ accuracy, not the exact output.
 
 - **NUCLEO-F446RE** (Cortex-M4F, 128 KiB SRAM): build with
   `-DTIGRIS_BOARD=nucleo_f446re`. The smaller SRAM is the binding constraint:
-  both arenas share its 128 KiB, so the `fast + slow` row of `tigris analyze`
-  plus the CMSIS-NN scratch has to fit, with room left for the firmware's
-  stack and data.
+  both arenas share its 128 KiB with the CMSIS-NN scratch and the firmware's
+  stack and data, so compile with a budget below that, for example `-m 96K`.
 - **Raspberry Pi Pico 2 / RP2350** (Cortex-M33): a separate pico-sdk build
   producing a `.uf2`. See the package's
   [README](https://github.com/raws-labs/tigris-cortex-m#readme) for the

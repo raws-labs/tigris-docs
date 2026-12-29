@@ -83,7 +83,7 @@ quantize_static(
 Then compile as usual:
 
 ```bash
-tigris analyze model.int8.onnx -m 64K
+tigris analyze model.int8.onnx -m 512K
 ```
 
 ```text
@@ -91,18 +91,20 @@ warning: input axis 0 (batch_size) is unset; using 1 (--input-shape overrides)
 mobilenetv2-int8.onnx   int8, 67 operators
   input    input    1x3x224x224 float32, stored as int8 at scale 0.0186584, zero point -14
   output   output   1x1000 float32
-fits 64.00 KiB fast memory, 58 stages, 53 tiled
+fits 512.00 KiB, 21 stages, 19 tiled
+1 operator runs in float32: Add 1
 
 memory
-  unscheduled        1.44 MiB
-  largest tensor     1.15 MiB   1x96x112x112
-  this plan         62.50 KiB   1.50 KiB headroom
-  slow memory        1.29 MiB
-  slow traffic       5.07 MiB   per inference: 1.80 MiB written, 3.26 MiB read
-  smallest budget    9.38 KiB   9.34 KiB does not fit
+  unscheduled         1.44 MiB
+  largest tensor      1.15 MiB   1x96x112x112
+  this plan         496.12 KiB   15.88 KiB headroom, without the runtime's own data
+  fast arena        275.62 KiB
+  slow arena        220.50 KiB
+  slow traffic      833.19 KiB   per inference: 248.91 KiB written, 584.28 KiB read
+  smallest budget   299.03 KiB
 
 flash
-  plan   3.39 MiB   weights 3.38 MiB, overhead 10.36 KiB
+  plan   3.39 MiB   weights 3.38 MiB, overhead 9.00 KiB
 ```
 
 Note the input and output rows. The model declares float32 at both ends.

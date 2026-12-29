@@ -105,10 +105,10 @@ rather than relying on extra capacity to absorb leading padding. For CMSIS-NN,
 Use the helper that matches the selected backend rather than reproducing its
 arithmetic in application code.
 
-When `tigris compile` and `analyze` print no `slow memory` row for a plan, it
-needs no slow buffer: pass `NULL` with a `slow_size` of 0. A generated core sets
+When `tigris compile` and `analyze` print neither a `slow arena` nor a `slow memory`
+row for a plan, it needs no slow buffer: pass `NULL` with a `slow_size` of 0. A generated core sets
 `<NAME>_CORE_SLOW_ARENA_BYTES` to 0 for such a plan. Give any other plan a slow
-buffer of at least the `slow memory` figure. The figure assumes the inputs are
+buffer of at least that figure. It assumes the inputs are
 written as in step 6.
 
 ## 5. Prepare an accelerated backend
