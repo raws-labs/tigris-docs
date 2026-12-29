@@ -63,7 +63,7 @@ TFLite Micro arena, reference kernels on arm-none-eabi
   persistent      +25.52 KiB
   total change   -866.67 KiB
 
-wrote person_detect_export.tflite   424.83 KiB
+wrote person_detect_export.tflite   424.88 KiB
 ```
 
 On the Pico 2 W the written model runs in 381 KB of arena
