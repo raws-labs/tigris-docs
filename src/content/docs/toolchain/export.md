@@ -408,7 +408,7 @@ TFLite Micro arena, reference kernels on arm-none-eabi
   persistent      +2.20 KiB
   total change   -24.80 KiB
 
-wrote vww_96_int8_export.tflite   328.56 KiB
+wrote vww_96_int8_export.tflite   328.59 KiB
 ```
 
 The second line says what changed: operators 2 and 3 of the input now run in 4
@@ -443,7 +443,7 @@ model such a run holds the largest activations. Each band:
 
 A `CONCATENATION` joins the band outputs into the original output tensor. The
 run's intermediate tensors now exist one band at a time, so the arena's peak goes
-down; the file grows only by the added operators, from 325.48 KiB to 328.56 KiB
+down; the file grows only by the added operators, from 325.48 KiB to 328.59 KiB
 in the example. The written model computes the same outputs as the input, bit for
 bit: each band runs the same int8 kernels with the same quantization on the rows
 it needs.
