@@ -51,25 +51,31 @@ tigris zoo list
 ```
 
 ```text
-model                category               precision    fast RAM    slow RAM         plan
-vww-mobilenetv1      Person detection       int8        64.00 KiB   27.03 KiB   283.56 KiB
-vww-mobilenetv1      Person detection       int8        10.00 KiB   45.00 KiB   283.97 KiB
-resnet8              Image classification   int8        48.00 KiB    3.03 KiB    87.56 KiB
-har-cnn1d            Activity recognition   int8         4.00 KiB       800 B    38.00 KiB
-kws-ds-cnn           Keyword spotting       int8        16.00 KiB       544 B    39.64 KiB
-electricity-hourly   Forecasting            float32      1.00 KiB       768 B    16.19 KiB
+model                     category               precision    fast RAM     slow RAM         plan
+vww-mobilenetv1           Person detection       int8        64.00 KiB          0 B   239.10 KiB
+vww-mobilenetv1           Person detection       int8        10.00 KiB    45.00 KiB   239.57 KiB
+resnet8                   Image classification   int8        48.00 KiB          0 B    81.64 KiB
+har-cnn1d                 Activity recognition   int8         4.00 KiB          0 B    34.85 KiB
+kws-ds-cnn                Keyword spotting       int8        16.00 KiB          0 B    30.02 KiB
+wake-vision-mobilenetv2   Person detection       int8        32.00 KiB   245.00 KiB   297.16 KiB
+vww-mobilenetv1           Person detection       int8        64.00 KiB    27.03 KiB   283.56 KiB
+vww-mobilenetv1           Person detection       int8        10.00 KiB    45.00 KiB   283.97 KiB
+resnet8                   Image classification   int8        48.00 KiB     3.03 KiB    87.56 KiB
+har-cnn1d                 Activity recognition   int8         4.00 KiB        800 B    38.00 KiB
+kws-ds-cnn                Keyword spotting       int8        16.00 KiB        544 B    39.64 KiB
+electricity-hourly        Forecasting            float32      1.00 KiB        768 B    16.19 KiB
 ```
 
 With `-v`, each build gets its artifact ID, runtime range, tested runtime releases,
 plan schema, backends and publication date:
 
 ```text
-resnet8-s8-s9-48k-3b7f5d5e956844e0   resnet8, Image classification, int8
-  runtime     >= 0.11.1, no known upper bound
-  tested      0.11.3, 0.11.4, 0.12.0, 0.12.1
-  schema      9, backends reference
-  memory      fast 48.00 KiB, slow 3.03 KiB, plan 87.56 KiB
-  published   2026-09-28T06:44:18.327025Z
+resnet8-s8-s12-48k-4804c2c631c81d5d   resnet8, Image classification, int8
+  runtime     >= 0.14.0, no known upper bound
+  tested      0.17.0
+  schema      12, backends reference
+  memory      fast 48.00 KiB, slow 0 B, plan 81.64 KiB
+  published   2026-12-30T06:49:57.203099Z
 ```
 
 ## `tigris zoo fetch`
