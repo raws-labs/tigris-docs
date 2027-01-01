@@ -162,8 +162,12 @@ for (uint16_t i = 0; i < plan.header->num_model_inputs; i++) {
 }
 ```
 
-Write the inputs one after another, so they sit together. A run consumes the
-inputs it reads in place: write every input again before the next run. An input
+Write the inputs one after another, so they sit together. Before the next run,
+read the outputs, clear the pointer array, call `tigris_mem_init()` again and
+write every input again. The arenas still hold the previous run's tensors
+otherwise, and the next run can fail with `TIGRIS_EXEC_ERR_MEM`. After
+`tigris_cmsis_nn_prepare()`, pass `mem.fast_base` and `mem.fast_size` to that call,
+which keeps the CMSIS-NN scratch reserved. An input
 the caller allocated beforehand with `tigris_mem_alloc_slow()` is filled where it
 is. A plan that reads its inputs in place then copies it instead, and the slow
 buffer must hold the inputs and the outputs, more than the `slow memory` figure.
@@ -294,7 +298,181 @@ read its inputs in place leaves them in the fast arena, where they stay valid
 until the next allocation there: read them before writing the next inputs.
 `tigris_output_read()` converts an output to the dtype the model declares.
 
-## Complete example
+## Complete example: bare metal
+
+Three files run an int8 model with one input and one output, without an operating
+system, a heap or a file system. They fit any Cortex-M project that brings its own
+startup code and linker script. For the NUCLEO-F446RE, the NUCLEO-H753ZI and the
+Pico 2, the [Cortex-M tutorial](/tutorials/cortex-m-deployment/) starts from a ready
+project instead.
+
+`plan.S` links the plan into flash on the 16-byte boundary CMSIS-NN needs:
+
+```asm
+    .section .rodata.tigris_plan, "a"
+    .balign 16
+    .global model_start
+model_start:
+    .incbin "model.tgrs"
+    .global model_end
+model_end:
+```
+
+`model.c` takes all the model's memory from one block of RAM:
+
+```c
+#include <string.h>
+
+#include "tigris.h"
+#include "tigris_loader.h"
+#include "tigris_mem.h"
+#include "tigris_executor.h"
+#include "tigris_iface.h"
+#if defined(TIGRIS_HAS_CMSIS_NN)
+#include "tigris_kernels_cmsis_nn.h"
+#else
+#include "tigris_kernels_s8.h"
+#endif
+
+#define MODEL_RAM_BYTES (36u * 1024u)
+
+/* All the RAM the model uses. Name a linker section here to place it. */
+static uint8_t ram[MODEL_RAM_BYTES] __attribute__((aligned(16)));
+static uint32_t ram_used;
+
+static tigris_plan_t plan;
+static tigris_mem_t mem;
+static void **tensor_ptrs;
+static void *workspace;
+static size_t workspace_size;
+
+extern const uint8_t model_start[], model_end[];
+
+/* Takes the next bytes of ram in steps of 16. Returns NULL when they run out. */
+static void *take(size_t bytes)
+{
+    size_t rounded = (bytes + 15u) & ~(size_t)15u;
+    if (bytes > sizeof(ram) || rounded > sizeof(ram) - ram_used) return NULL;
+    void *block = ram + ram_used;
+    ram_used += (uint32_t)rounded;
+    return block;
+}
+
+/* Call once. Returns NULL, or the reason it failed. */
+const char *model_init(void)
+{
+    tigris_error_t err = tigris_plan_load(
+        model_start, (uint32_t)(model_end - model_start), &plan);
+    if (err != TIGRIS_OK) return tigris_error_str(err);
+
+#if defined(TIGRIS_HAS_CMSIS_NN)
+    uint32_t fast_size = tigris_cmsis_nn_fast_arena_required(&plan);
+#else
+    uint32_t fast_size = tigris_fast_arena_required(&plan);
+#endif
+    workspace_size = tigris_executor_workspace_required(&plan);
+    workspace = take(workspace_size);
+    tensor_ptrs = take(plan.header->num_tensors * sizeof(void *));
+    void *fast = take(fast_size);
+    if (workspace == NULL || tensor_ptrs == NULL || fast == NULL)
+        return "MODEL_RAM_BYTES is too small";
+
+    /* The slow arena gets what is left. */
+    uint32_t slow_size = (uint32_t)sizeof(ram) - ram_used;
+    tigris_mem_error_t merr = tigris_mem_init(
+        &mem, tensor_ptrs, plan.header->num_tensors, fast, fast_size,
+        slow_size != 0u ? ram + ram_used : NULL, slow_size);
+    if (merr != TIGRIS_MEM_OK) return tigris_mem_error_str(merr);
+#if defined(TIGRIS_HAS_CMSIS_NN)
+    if (tigris_cmsis_nn_prepare(&plan, &mem) != 0)
+        return "CMSIS-NN preparation failed";
+#endif
+    return NULL;
+}
+
+/* One inference. input and output hold the dtypes the model declares. */
+const char *model_run(const void *input, void *output)
+{
+    /* Empty both arenas. The CMSIS-NN scratch lies above fast_size and stays. */
+    memset(tensor_ptrs, 0, plan.header->num_tensors * sizeof(void *));
+    tigris_mem_error_t merr = tigris_mem_init(
+        &mem, tensor_ptrs, plan.header->num_tensors,
+        mem.fast_base, mem.fast_size, mem.slow_base, mem.slow_size);
+    if (merr != TIGRIS_MEM_OK) return tigris_mem_error_str(merr);
+
+    uint16_t in = plan.model_inputs[0];
+    tigris_error_t err = tigris_input_write(
+        &plan, &mem, in, input, tigris_iface_bytes(&plan, in));
+    if (err != TIGRIS_OK) return tigris_error_str(err);
+
+#if defined(TIGRIS_HAS_CMSIS_NN)
+    tigris_kernel_fn dispatch = tigris_dispatch_kernel_cmsis_nn;
+#else
+    tigris_kernel_fn dispatch = tigris_dispatch_kernel_s8;
+#endif
+    tigris_exec_stats_t stats;
+    tigris_exec_error_t eerr = tigris_run_with_workspace_buffer(
+        &plan, &mem, dispatch, NULL, &stats, workspace, workspace_size);
+    if (eerr != TIGRIS_EXEC_OK) return tigris_exec_error_str(eerr);
+
+    uint16_t out = plan.model_outputs[0];
+    err = tigris_output_read(
+        &plan, &mem, out, output, tigris_iface_bytes(&plan, out));
+    return err == TIGRIS_OK ? NULL : tigris_error_str(err);
+}
+```
+
+`main.c` connects the model to your board:
+
+```c
+#include <stdio.h>
+
+const char *model_init(void);
+const char *model_run(const void *input, void *output);
+
+void board_init(void);                  /* your clocks and UART */
+void read_input(float *input);          /* your sensor and preprocessing */
+void use_output(const float *output);
+
+static float input[490], output[12];    /* the model's declared shapes */
+
+int main(void)
+{
+    board_init();
+    const char *error = model_init();
+    while (error == NULL) {
+        read_input(input);
+        error = model_run(input, output);
+        if (error == NULL) use_output(output);
+    }
+    printf("model: %s\n", error);
+    for (;;) { }
+}
+```
+
+Compile the model with one `-m` size, so that it counts both arenas, and add the
+runtime sources to your build. For a Cortex-M7:
+
+```bash
+tigris compile model.onnx -m 32K -o model.tgrs
+arm-none-eabi-gcc -c -std=c99 -O2 -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb \
+  -ffp-contract=off -ffunction-sections -fdata-sections \
+  -Itigris-runtime/include tigris-runtime/src/*.c model.c main.c plan.S
+```
+
+The assembler looks for `model.tgrs` in the folder it runs in. In a build that runs
+elsewhere, such as CMake, add `-Wa,-I<folder of model.tgrs>` for `plan.S`.
+
+Link the objects with your startup code and linker script, `-Wl,--gc-sections` and
+`-lm`. To use CMSIS-NN, add `-DTIGRIS_HAS_CMSIS_NN`, its include path and its library.
+[Link only the kernels a plan uses](#link-only-the-kernels-a-plan-uses) to save flash.
+
+`MODEL_RAM_BYTES` covers the `-m` size, the executor workspace, the pointer array and
+the CMSIS-NN scratch. The bookkeeping and the scratch depend on the plan: for a DS-CNN with
+12 operators they are 235 and 160 bytes. `model_init()` or `model_run()`
+reports a block that is too small.
+
+## Complete example: POSIX
 
 Minimal POSIX integration that loads a plan from file, runs inference, and prints first output values. This example fills each input with bytes of 1 in the dtype the model declares, expects stored int8 outputs and uses the int8 reference backend. A float section output is stored as float32; check each tensor's dtype before casting it, or use `tigris_output_read()`. For a float32 plan, replace `tigris_dispatch_kernel_s8` with `tigris_dispatch_kernel`:
 
