@@ -48,7 +48,7 @@ TIGRIS_DONE
 
 The encoder convolutions run on the **ESP-NN** accelerated kernels. The decoder
 (ConvTranspose and Concat) runs on the portable INT8 reference kernels, so the
-run is dominated by the decoder and takes about 12 seconds. Exit the monitor
+run is dominated by the decoder and takes about 4 seconds. Exit the monitor
 with `Ctrl-]`.
 
 ## Deploy your own model
@@ -125,6 +125,10 @@ The simplest integration embeds the plan in the firmware, the way the
 Enable PSRAM in `sdkconfig.defaults.esp32s3` (`CONFIG_SPIRAM=y`, plus the octal
 or quad mode for your board) and size the app partition to hold the embedded
 plan.
+
+The kernels read their weights from flash on every run. If your module supports
+four-line flash, set `CONFIG_ESPTOOLPY_FLASHMODE_QIO=y`: an INT8 MobileNetV1 with
+3 MB of weights then runs in 321 ms instead of 398 ms, with the same output.
 
 ### Step 4 (alternative): load the plan from a flash partition
 
